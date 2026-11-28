@@ -2,7 +2,13 @@
 
 This is a standalone **JavaScript ESM** semantic experiment. It does not import the historical TypeScript runtime, use external packages or implement the `.xnx` image format. It deliberately avoids making JavaScript object prototypes part of the Inox language.
 
-Run from the Inox repository root:
+Run the complete differential and image test campaign from the Inox repository root:
+
+```sh
+npm run test:javascript-inox
+```
+
+This rebuilds the historical runtime before running tests, so a stale ignored `builds/inox.js` cannot masquerade as a semantic divergence. For the standalone toy runner only:
 
 ```sh
 node --test experiments/javascript-inox/toy-runner.test.js
