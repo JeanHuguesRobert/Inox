@@ -1381,6 +1381,218 @@ to initialize-l9
     clear-owner/it-method{ 0 @count! false @entered?! 0 @owner-id! }
   }
 
+  ~~ 2026-11-29: GPT-6.2 under JHR, Inox #42.
+  ~~ Port and Generator share a two-sided rendezvous, not a message buffer.
+  ~~ L9 operations expose individual promises; readiness is a separate,
+  ~~ non-consuming observation of the oldest unclaimed offer.
+  rendezvous-offer/class{
+    maker{ >class >pending >value
+      $class make{ $value :value $pending :promise }
+    }
+    value/getter
+    promise/getter
+  }
+  rendezvous-side/class{
+    maker{ make{ _ :head queue[] :tail _ :readiness } }
+    available?/it-method{ @head something? }
+    offer/it-method{ >entry
+      if: it .available? then: { @tail $entry queue.enqueue } else: {
+        $entry @head!
+        if: @readiness something? then: { $entry .value @readiness .resolve };
+      };
+    }
+    take/it-method{
+      @head >entry
+      if: $entry something? then: {
+        if: ( @tail queue.length 0 > ) then: { @tail queue.pull @head! } else: { _ @head! };
+        _ @readiness!
+      };
+      $entry
+    }
+    ready/it-method{
+      if: @readiness nothing? then: { make.promise/ as-verb run @readiness! };
+      @readiness >pending
+      if: it .available? then: { @head .value $pending .resolve };
+      $pending
+    }
+    close/it-method{
+      @readiness >pending
+      _ @readiness!
+      if: $pending something? then: { /closed $pending .reject };
+      while: { it .available? } do: { /closed it .take .promise .reject };
+    }
+  }
+  rendezvous-core/class{
+    maker{
+      make{
+        make.rendezvous-side/ as-verb run :producers
+        make.rendezvous-side/ as-verb run :consumers
+        false :closed?
+      }
+    }
+    closed?/getter
+    side/it-method{ >which if: ( $which 0 = ) then: { @producers } else: { @consumers }; }
+    ready/it-method{ >which
+      if: @closed? then: {
+        make.promise/ as-verb run >pending /closed $pending .reject $pending
+      } else: { $which it .side .ready };
+    }
+    try-exchange/it-method{ >which >value
+      array[] >attempt
+      if: @closed? then: { $attempt false array.push } else: {
+        1 $which - it .side .take >peer
+        if: $peer something? then: {
+          ~~ Capture and remove the offer before delivering a synchronous callback.
+          $attempt true array.push $attempt $peer .value array.push
+          $value $peer .promise .resolve
+        } else: { $attempt false array.push };
+      };
+      $attempt
+    }
+    exchange/it-method{ >which >value
+      make.promise/ as-verb run >pending
+      if: @closed? then: { /closed $pending .reject } else: {
+        $value $which it .try-exchange >attempt
+        if: ( 0 $attempt array.get ) then: { 1 $attempt array.get $pending .resolve } else: {
+          $value $pending make.rendezvous-offer/ as-verb run $which it .side .offer
+        };
+      };
+      $pending
+    }
+    close/it-method{
+      if: @closed? not then: { true @closed?! @producers .close @consumers .close };
+      it
+    }
+  }
+  port/class{
+    maker{ make{ make.rendezvous-core/ as-verb run :core } }
+    in/it-method{ 0 @core .ready }
+    out/it-method{ 1 @core .ready }
+    promise/it-method{ it .in }
+    then/it-method{ >on-reject >on-resolve $on-resolve $on-reject it .promise .then }
+    get/it-method{ _ 1 @core .exchange }
+    put/it-method{ >value $value 0 @core .exchange }
+    try-get/it-method{ _ 1 @core .try-exchange }
+    try-put/it-method{ >value 0 $value 0 @core .try-exchange array.get }
+    signal/it-method{ >value $value it .try-put }
+  }
+  generator/class{
+    maker{ make{ make.rendezvous-core/ as-verb run :core } }
+    closed?/it-method{ @core .closed? }
+    get/it-method{ 0 @core .ready }
+    put/it-method{ 1 @core .ready }
+    promise/it-method{ it .get }
+    then/it-method{ >on-reject >on-resolve $on-resolve $on-reject it .promise .then }
+    next/it-method{ >value $value 1 @core .exchange }
+    yield/it-method{ >value $value 0 @core .exchange }
+    try-next/it-method{ >value $value 1 @core .try-exchange }
+    try-yield/it-method{ >value $value 0 @core .try-exchange }
+    signal/it-method{ >value $value it .try-yield }
+    close/it-method{ @core .close drop it }
+  }
+
+  ~~ 2026-11-29: GPT-6.2 under JHR, Inox #42. Bounded L8 MessageQueue.
+  ~~ Pending operations are independent promises, unlike readiness observers.
+  ~~ Reserve the released buffer slot for the oldest blocked producer BEFORE
+  ~~ callbacks. Nonblocking competitors cannot overtake pending operations.
+  message-queue/class{
+    maker{ >class >capacity
+      if: ( $capacity 0 = ) then: { 100000 >capacity! };
+      $class make{
+        $capacity :capacity queue[] :messages
+        queue[] :putters queue[] :getters
+        _ :input-ready _ :output-ready false :closed?
+      }
+    }
+    capacity/getter
+    closed?/getter
+    length/it-method{ @messages queue.length }
+    empty?/it-method{ @closed? it .length 0 = or }
+    full?/it-method{ if: @closed? then: { false } else: { if: ( it .length @capacity < ) then: { false } else: { true }; }; }
+    in/it-method{
+      if: @input-ready nothing? then: { make.promise/ as-verb run @input-ready! };
+      @input-ready >ready
+      if: @closed? then: { /closed $ready .reject } else: {
+        if: it .empty? not then: { _ $ready .resolve };
+      };
+      $ready
+    }
+    out/it-method{
+      if: @output-ready nothing? then: { make.promise/ as-verb run @output-ready! };
+      @output-ready >ready
+      if: @closed? then: { /closed $ready .reject } else: {
+        if: it .full? not then: { _ $ready .resolve };
+      };
+      $ready
+    }
+    promise/it-method{ it .in }
+    then/it-method{ >on-reject >on-resolve $on-resolve $on-reject it .promise .then }
+    try-put/it-method{ >value
+      if: @closed? it .full? or then: { false } else: {
+        if: ( @getters queue.length 0 > ) then: {
+          @getters queue.pull >waiting
+          $value $waiting .resolve
+        } else: {
+          @messages $value queue.enqueue
+          if: it .full? then: { _ @output-ready! };
+          if: @input-ready something? then: { _ @input-ready .resolve };
+        };
+        true
+      };
+    }
+    signal/it-method{ >value $value it .try-put }
+    try-get/it-method{
+      array[] >attempt
+      if: it .empty? then: { $attempt false array.push } else: {
+        @messages queue.pull >value
+        $attempt true array.push $attempt $value array.push
+        if: ( @putters queue.length 0 > ) then: {
+          @putters queue.pull >waiting
+          @messages $waiting .value queue.enqueue
+          $waiting .value $waiting .promise .resolve
+        } else: {
+          if: it .empty? then: { _ @input-ready! };
+          if: @output-ready something? then: { _ @output-ready .resolve };
+        };
+      };
+      $attempt
+    }
+    put/it-method{ >value
+      make.promise/ as-verb run >pending
+      if: @closed? then: { /closed $pending .reject } else: {
+        if: ( $value it .try-put ) then: { $value $pending .resolve } else: {
+          $value $pending make.rendezvous-offer/ as-verb run >offer
+          @putters $offer queue.enqueue
+        };
+      };
+      $pending
+    }
+    get/it-method{
+      make.promise/ as-verb run >pending
+      if: @closed? then: { /closed $pending .reject } else: {
+        it .try-get >attempt
+        if: ( 0 $attempt array.get ) then: { 1 $attempt array.get $pending .resolve } else: {
+          @getters $pending queue.enqueue
+        };
+      };
+      $pending
+    }
+    close/it-method{
+      if: @closed? not then: {
+        true @closed?!
+        @putters >putters @getters >getters
+        @input-ready >input @output-ready >output
+        queue[] @putters! queue[] @getters!
+        _ @input-ready! _ @output-ready!
+        if: $input something? then: { /closed $input .reject };
+        if: $output something? then: { /closed $output .reject };
+        while: { $putters queue.length 0 > } do: { /closed $putters queue.pull .promise .reject };
+        while: { $getters queue.length 0 > } do: { /closed $getters queue.pull .reject };
+      };
+      it
+    }
+  }
+
   task/class{
     thing/superclass
     queue/class-attribute
