@@ -1,0 +1,51 @@
+---
+title: AbstractInox — observable semantic contract
+author: GPT-6.2, under Jean Hugues Noël Robert's direction
+date: 2026-11-29
+status: working contract — evidence-bounded, not complete language specification
+document_role: technical
+visibility: public
+---
+
+# AbstractInox — observable semantic contract
+
+One language, several materializations. AbstractInox describes observable language behavior, not a universal physical Cell layout. The historical TypeScript engine is the differential reference for working behavior, subject to separately evidenced FBF corrections. JavascriptInox is an independent experimental materialization; native C++ is a separate convergence target. This contract consolidates the decisions of [#41](https://github.com/JeanHuguesRobert/Inox/issues/41) and [the materialization policy](two-versions-scripting-vs-system.md), against Inox master `8278834843e8a3e50fc38c48d6f21b34a7ae4503`. It neither changes existing semantics nor establishes universal backend conformance.
+
+## Core and evidence
+
+| Contract | Observable requirement | Evidence at baseline |
+| --- | --- | --- |
+| Cell | Logical name, type and value are distinct. Copying a Cell must not implicitly duplicate a referenced object. | toy-runner.test.js: Cell identity (JS); shared object core cases (tested subset). |
+| Data and control | Distinct logical data and control stacks; IP selects execution; a compiled call returns to its continuation, including nested calls. Stack depths need not have identical numerical representations across engines. | toy-runner.test.js, source-control.test.js, l9-source.test.js; historical control-depth FBF. |
+| Definition | A defining verb may produce further executable verbs during execution. Published definitions are callable; an unfinished definition is not published. | toy-runner.test.js, source-control.test.js. |
+| Binding | Compiled direct calls and bound executable references retain their selected definition; symbolic invocation resolves the current dictionary. | toy-runner.test.js, source-control.test.js: redefinition. |
+| Block and local | A block is executable code; local lookup follows dynamic invocation scopes, not an implicit host lexical closure. Returning restores caller context. | source-control.test.js: escaped blocks, nested targets, failure cleanup. |
+| Invocation | Positional stack values, named local formal parameters and named data-stack Cells are distinct protocols. Preserve argument order, names and receiver conventions where specified. | source-control.test.js: run-with-it, run-with-parameters; definition-source.test.js: named literal; not full named-argument conformance. |
+| Object and method | Preserve object identity and observable named fields, late method lookup and inherited behavior for tested L9 subset; do not substitute JS prototype lookup for Inox classes. | l9-source.test.js: canonical source, fixed/extensible objects and class dispatch; five explicit deferred cases. |
+| Explicit capture | A captured runnable is explicit executable code plus attached Cells, not a host closure. A captured verb may itself execute according to its symbolic/bound semantics. | l9-source.test.js: attach with symbolic and bound verbs; general partial and shared boxes not yet established across engines. |
+
+All test paths above are under [experiments/javascript-inox](../experiments/javascript-inox/). The baseline campaign recorded in #41 was 232 passed, 5 deferred, 0 failed. The evidence is bounded to cases exercised; this table is not a claim of full parity.
+
+## Materializations and profiles
+
+JavascriptInox uses JS object Cells, arbitrary JS values and functions receiving vm, one logical append-only Cell array, address-index stacks and explicit local frames. JS object lifetimes are delegated to the host, while logical memory is managed by the runner. The historical engine uses packed Cells and native-style allocation; a C++ implementation can use different layout, dispatch, ownership and optimizations. Physical pointer widths, exact stack-depth counts, tag numbers, host objects, garbage collection, instruction counts and resource ceilings are not universal semantic requirements merely because one engine uses them.
+
+Classify each operation as semantic kernel, portable Inox library, optional native acceleration, or host adapter. Use the smallest implementation justified by actual needs. Libraries may depend on additional profile capabilities; do not force all L9 or browser operations into the minimal bootstrap.
+
+## Images and execution state
+
+A compiled-definition image is not an activation snapshot. The current experimental `inox.stage1.definitions.v0` captures supported scalar literal Cells, named symbolic imports and relocatable definition calls; it rejects runtime-literal instructions, nonportable values and unreachable or shadowed definition addresses rather than changing their meaning. Link imports in the target VM. The existing [stage 5 round trip](../experiments/javascript-inox/IMAGE-STAGE5.md) and [XNX tools](../tools/inox-image/README.md) are distinct contracts. Do not serialize host object references or arbitrary functions as if portable.
+
+Before extending images, establish which graph of definitions, explicit captures and mutable state is to be transported; preserve aliasing and bound versus late resolution, and distinguish runtime-local address identity from portable references. Reject unsupported cases without silently flattening identity. No new image format is selected here.
+
+## Next validation frontier (#41 B/C)
+
+- Probe historical `attach`, `partial` and `block.partial` with two or more distinct values, zero captures, symbolic and bound verbs, and repeated invocation. Establish exact stack order and error behavior before adding JavascriptInox support.
+- Probe reference aliasing and mutable boxes separately; do not introduce implicit lexical closure semantics.
+- Once behavior is established, implement only the missing subset demanded by these cases. Compare historical CLI and both JS readers; assert data/control stack outcomes and unchanged definitions where applicable.
+- Add image capture/load probes only for the portable graph contract actually selected; preserve v0 rejection for unsupported input unless deliberately versioned.
+- Resume Image Zéro through reproducible compiler stages after relevant blockers are understood.
+
+## Coordination
+
+[#42](https://github.com/JeanHuguesRobert/Inox/issues/42) owns L8/L9 library ports and their primitive requirements. Cooperative tasks, suspension, exceptions and promises require their own observable tests; this synchronous JS subset does not establish those contracts. [#5](https://github.com/JeanHuguesRobert/Inox/issues/5) owns historical C++ FBF; [#27](https://github.com/JeanHuguesRobert/Inox/issues/27) owns bounded Micro M1. Native FBF and independent library work need not await completion of this contract. Reuse common source/test vectors as their profiles become available.
