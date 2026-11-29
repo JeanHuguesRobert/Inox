@@ -1304,3 +1304,43 @@ The lineage preserves continuity.
 When the fast path disappears, rebuild slowly.
 Never counterfeit speed by weakening integrity.
 ```
+
+
+---
+
+## 33. Research extension — Stage, graph transfer and remote identity (2026-11-29)
+
+Working proposal under the Principal's direction, following [#41](https://github.com/JeanHuguesRobert/Inox/issues/41) and [#42](https://github.com/JeanHuguesRobert/Inox/issues/42). This section explores convergence, not an adopted wire format or an implementation claim. Existing image, activation and authority invariants remain in force.
+
+### Historical continuity
+
+L8's [Actor/Stage/ProxyActor](https://github.com/virteal/l8/blob/cbaf7208b3f5d3b4868b3df1494106b20638d46c/lib/actor.js) distinguishes local and remote message delivery through tell/ask. The [Node client marshaller](https://github.com/virteal/l8/blob/cbaf7208b3f5d3b4868b3df1494106b20638d46c/lib/node_client.js#L82-L98) supports top-level values and references, but not nested references within values; the [server TODO](https://github.com/virteal/l8/blob/cbaf7208b3f5d3b4868b3df1494106b20638d46c/lib/node_server.js#L74-L83) explicitly asks for deep copy with cycle detection. Inox's explicit captures and boxes make the latter a concrete requirement.
+
+A Stage is a proposed logical execution and locality boundary hosting actors, not necessarily a physical FractaNode, a network endpoint, or a COP handler instance. Logical actor identity, activation/generation, placement, transport session, graph-local identity and immutable artifact digest have distinct roles. Fractanet already supplies the architectural routing/control-plane model, COP governs admitted capabilities and effects, and CPS represents suspension/resumption. Do not build a second router or authority ledger inside Inox. Existing COP reference links in inseme are declarative, not an automatic executable dereference mechanism.
+
+### Four distinct operations
+
+| Operation | Contract |
+| --- | --- |
+| Copy | Reconstruct an independent rooted graph; preserve internal aliasing and cycles where the profile supports them. |
+| Share | Preserve access to the same logical owner/object, using a local handle or an explicit remote proxy. |
+| Move | Transfer ownership/placement under an explicit handoff; prevent simultaneous authoritative activations and preserve delivery/continuation state. |
+| Snapshot | Capture a consistent bounded state against an exact immutable base; restore with the existing governed activation contract. |
+
+Placement must not silently change copy into share, or share into copy. When a migrating actor and a remaining actor share a mutable box, either move the appropriate ownership group or retain a remote reference to the owner. Do not duplicate the box and claim shared semantics. Remote operations are potentially suspending and fallible; ordinary local at/at! do not automatically become hidden RPC. Remote ask can be modeled with an L9 waitable result; distinguish message acceptance, completion, and unknown outcome. Use existing COP effect identifiers, correlation, idempotency and receipts for governed operations; a timeout is not evidence that no effect occurred.
+
+### One graph codec, multiple profiles
+
+A candidate restricted [JSON-LD 1.1](https://www.w3.org/TR/json-ld11/) graph encoding uses a fixed local context, document-local blank node identifiers, typed nodes, explicit root Cells and ordered lists. Assign an ID before traversing references; on load validate the whole graph, allocate once per node ID, then link edges. Code references may point to an exact image digest plus logical definition/entry handle (bound) or a declared symbolic import (late). External references remain descriptors, resolved through a separately admitted binding, not host objects or credentials automatically reconstructed. A remote address is not evidence of authority.
+
+A graph payload may be a message argument, a result, a snapshot overlay or a portable captured value. These can share a logical codec without imposing one physical wire or image encoding. The existing stage1 definition-image and XNX formats remain separate, unchanged contracts. Hash canonical bytes for immutable artifact identity; JCS does not by itself canonicalize arbitrary graph isomorphisms. RDF dataset canonicalization is an optional later investigation, not a requirement for deterministic traversal/encoding of a restricted graph. A full RDF processor is not required by the proposed restricted decoder.
+
+### Bounded reality probe (2026-11-29)
+
+On Fracta2, using the isolated unpublished #41 candidate at /tmp/inox41-verb-box.JDzfKx (patch SHA-256 6167a1caea8f1e01b16ad82760c5525aed79b771bdd4475929d8fb65f5173324), a temporary Node here-document used real JavascriptInox VM box/at/at!/attach/run operations. Three roots: two references to a shared integer box (7), and a reference to two mutually referring boxes. The encoder assigned IDs using a Map keyed by payload identity before recursion, emitted a JSON-LD-shaped graph with a root list and fixed example context, and serialized 641 UTF-8 bytes. A second VM reconstructed three payloads via allocate-then-link. Assertions: two roots reference one destination payload, not the source payload; two dereferences close the cycle; two locally constructed captured blocks read 7 then increment then read 8; source still 7; destination DSP/CSP zero. All assertions passed. Scalar names were fixed to count in this deliberately tiny fixture. No general decoder, JSON-LD standards conformance, captured-code migration, distributed invocation, native cyclic reclamation or durable snapshot was tested. No executable file was changed.
+
+### Neighbouring work and next experiments
+
+[Spritely Goblins](https://files.spritely.institute/docs/guile-goblins/0.15.0/High-level-view.html), descended from E/CapTP, offers useful parallels in vats, remote object references, asynchronous message passing and stable references. Investigate reference forwarding and lifetime management there before designing new protocols. Its object-capability model is complementary to, not a replacement for, COP's independent mandate/admission rules.
+
+Proposed sequence after the outstanding #41 lot B publication: (1) permanent bounded graph round-trip tests, including alias/cycle/identity, invalid reference and unchanged target on failed load; (2) portable captured block with exact bound and symbolic code references; (3) two isolated local Stages sharing copy/remote-reference contract, including nested remote references and callbacks; (4) two processes using an existing transport, request correlation and disconnect/unknown outcome tests; (5) quiescent move/snapshot of an actor with explicit ownership and rebind, then cross-profile tests as native becomes available. Preserve test-based validation; no separate validator or compiler global-analysis pass. #41 owns graph/image semantics and #42 actor/Stage/library convergence. No new implementation mandate or priority change is implied.
