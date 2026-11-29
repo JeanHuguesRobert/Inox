@@ -502,6 +502,27 @@ to l9-dispatch-next
 ~~ ordinary return or a VM-level unhandled exception has unwound its scopes.
 ~~ All callbacks run with the Task's actor and VM pin still alive. They may
 ~~ yield; only after their return do we mark done and detach the actor.
+to l9-task-body
+  l9 >owner
+  $owner body/ object.@ >code
+  _ $owner body/ object.!
+  $code run
+  data-depth >count
+  if: ( $count 0 = ) then: { _ } else: {
+    if: ( $count 1 > ) then: {
+      array[] >values
+      while: { data-depth 0 > } do: { $values swap array.push };
+      $values
+    };
+  };
+  $owner .>result!
+
+to l9-start-task
+  >parent >code
+  $parent .spawn( l9-task-body/ as-verb definition ) >child
+  $code $child body/ object.!
+  $child .resume $child
+
 to l9-complete-current
   l9 >finished
   return-if( $finished nothing? )
@@ -547,6 +568,7 @@ to l9-complete-current
   _ $finished failure-hook/ object.!
   _ $finished success-hook/ object.!
   _ $finished final-hook/ object.!
+  _ $finished body/ object.!
   ~~ A callback may have yielded; keep these state transitions LAST.
   true $finished done?/ object.!
   false $finished finalizing?/ object.!
@@ -599,6 +621,7 @@ to l9-complete-current
     $waiters queue.pull >token
     if: $finished .failure? then: { $finished .error $token .reject } else: { $finished .result $token .resolve };
   };
+  $finished .settle-promise
 
 ~~ If the last runnable actor terminates, return control to a suspended
 ~~ awaiter so it can report quiescence rather than silently halt the VM.
@@ -672,7 +695,7 @@ to l9-take-pending
   _ >entry
   while: { $fifo queue.length 0 > } do: {
     $fifo queue.pull >candidate
-    if: $offers? then: { $candidate .promise } else: { $candidate }; >sink
+    if: $offers? then: { $candidate .token } else: { $candidate }; >sink
     if: $sink .pending? then: { $candidate >entry! break };
   };
   $entry
@@ -729,24 +752,17 @@ to initialize-l9
     }
     resolved?/method{ .$resolved? }
     rejected?/method{ .$rejected? }
-    pending?/it-method{ if: ( @resolved? or @rejected? ) then: { false } else: { true }; }
     ~~ 2026-11-23: GPT-6 coding agent under Jean Hugues Noel Robert.
     ~~ @schedule denotes an object FIELD, not the schedule method. Dispatch
     ~~ the actual method on the promise receiver after settling it.
-    resolve/it-method{
-      >value
+    mark/it-method{ >failed? >value
       return-if( @resolved? or @rejected? )
-      true @resolved?!
-      value> @resolve-value!
-      it .schedule
+      if: $failed? then: { true @rejected?! $value @reject-reason! } else: {
+        true @resolved?! $value @resolve-value!
+      };
     }
-    reject/it-method{
-      >reason
-      return-if( @resolved? or @rejected? )
-      true @rejected?!
-      reason> @reject-reason!
-      it .schedule
-    }
+    resolve/it-method{ false it .mark it .schedule }
+    reject/it-method{ true it .mark it .schedule }
     ~~ 2026-11-23: GPT-6 under Jean Hugues Noel Robert. Register a real
     ~~ handler (late-bound maker); return its next promise immediately.
     ~~ Both callbacks are explicitly supplied, using _ when absent.
@@ -759,19 +775,26 @@ to initialize-l9
       $on-reject $handler on-reject/ object.!
       make.promise/ as-verb run >next
       $next $handler next-promise/ object.!
-      @handlers $handler stack.push
-      it .schedule
+      $handler it .observe
       $next
     }
+    observe/it-method{ >handler
+      if: ( @resolved? or @rejected? ) then: { it $handler .schedule } else: {
+        @handlers $handler stack.push
+      };
+    }
+    unobserve/it-method{ >target
+      list[] >remaining
+      @handlers .each{ >handler
+        if: ( $handler $target same? ) then: { } else: { $remaining $handler stack.push };
+      }
+      $remaining @handlers!
+    }
     schedule/it-method{
-      ~~ 2026-11-23: GPT-6 coding agent, under Jean Hugues Noel Robert.
-      ~~ The postfix predicate checks that both settlement flags are false.
-      ~~ The former mixed `not @resolved? and not @rejected?` returned early
-      ~~ for a fulfilled promise and skipped its registered handlers.
       return-if( @resolved? @rejected? or not )
+      @handlers >pending list[] @handlers!
       it >source
-      @handlers .each{ >handler $source $handler .schedule }
-      @handlers .clear
+      $pending .each{ >handler $source $handler .schedule }
     }
   }
 
@@ -1431,25 +1454,26 @@ to initialize-l9
 
   ~~ 2026-11-29: GPT-6.2 under JHR, Inox #42.
   ~~ Port and Generator share a two-sided rendezvous, not a message buffer.
-  ~~ L9 operations expose individual promises; readiness is a separate,
+  ~~ Native operations suspend their owner. Asynchrony uses start-task.
+  ~~ Readiness is a separate,
   ~~ non-consuming observation of the oldest unclaimed offer.
   rendezvous-offer/class{
     maker{ >class >pending >value
-      $class make{ $value :value $pending :promise }
+      $class make{ $value :value $pending :token }
     }
     value/getter
-    promise/getter
+    token/getter
   }
   rendezvous-side/class{
     maker{ make{ _ :head queue[] :tail _ :readiness } }
-    available?/it-method{ @head something? }
-    offer/it-method{ >entry
-      if: it .available? then: { @tail $entry queue.enqueue } else: {
-        $entry @head!
-        if: @readiness something? then: { $entry .value @readiness .resolve };
+    ~~ Drop invalidated offers before observing or claiming the head.
+    prune/it-method{
+      while: { if: @head something? then: { @head .token .pending? not } else: { false }; } do: {
+        it .advance drop
       };
     }
-    take/it-method{
+    available?/it-method{ it .prune @head something? }
+    advance/it-method{
       @head >entry
       if: $entry something? then: {
         if: ( @tail queue.length 0 > ) then: { @tail queue.pull @head! } else: { _ @head! };
@@ -1457,7 +1481,21 @@ to initialize-l9
       };
       $entry
     }
+    offer/it-method{ >entry
+      if: it .available? then: { @tail $entry queue.enqueue } else: {
+        $entry @head!
+        if: @readiness something? then: { $entry .value @readiness .resolve };
+      };
+    }
+    take/it-method{ it .prune it .advance }
+    withdraw/it-method{ >entry
+      if: ( @head $entry same? ) then: { it .advance drop } else: {
+        @tail $entry l9-withdraw/ as-verb run
+      };
+      it .prune
+    }
     ready/it-method{
+      it .prune
       if: @readiness nothing? then: { make.promise/ as-verb run @readiness! };
       @readiness >pending
       if: it .available? then: { @head .value $pending .resolve };
@@ -1467,7 +1505,7 @@ to initialize-l9
       @readiness >pending
       _ @readiness!
       if: $pending something? then: { /closed $pending .reject };
-      while: { it .available? } do: { /closed it .take .promise .reject };
+      while: { it .available? } do: { /closed it .take .token .reject };
     }
   }
   rendezvous-core/class{
@@ -1492,20 +1530,30 @@ to initialize-l9
         if: $peer something? then: {
           ~~ Capture and remove the offer before delivering a synchronous callback.
           $attempt true array.push $attempt $peer .value array.push
-          $value $peer .promise .resolve
+          $value $peer .token .resolve
         } else: { $attempt false array.push };
       };
       $attempt
     }
+    ~~ Native rendezvous: no Promise on the blocking path. Install the
+    ~~ wait token BEFORE offer notification, which may call user code.
     exchange/it-method{ >which >value
-      make.promise/ as-verb run >pending
-      if: @closed? then: { /closed $pending .reject } else: {
-        $value $which it .try-exchange >attempt
-        if: ( 0 $attempt array.get ) then: { 1 $attempt array.get $pending .resolve } else: {
-          $value $pending make.rendezvous-offer/ as-verb run $which it .side .offer
+      if: @closed? then: { /closed raise };
+      $value $which it .try-exchange >attempt
+      if: ( 0 $attempt array.get ) then: { 1 $attempt array.get } else: {
+        l9 >owner
+        $owner .id false make.task-wait/ as-verb run >token
+        $value $token make.rendezvous-offer/ as-verb run >entry
+        $which it .side >side
+        $token $owner .push-wait
+        try: {
+          $entry $side .offer
+          $token $owner .wait-installed
+        } finally: {
+          $token $owner .pop-wait
+          $entry $side .withdraw
         };
       };
-      $pending
     }
     close/it-method{
       if: @closed? not then: { true @closed?! @producers .close @consumers .close };
@@ -1540,7 +1588,7 @@ to initialize-l9
   }
 
   ~~ 2026-11-29: GPT-6.2 under JHR, Inox #42. Bounded L8 MessageQueue.
-  ~~ Pending operations are independent promises, unlike readiness observers.
+  ~~ Pending operations are owned by tasks, unlike readiness observers.
   ~~ Reserve the released buffer slot for the oldest blocked producer BEFORE
   ~~ callbacks. Nonblocking competitors cannot overtake pending operations.
   message-queue/class{
@@ -1597,7 +1645,7 @@ to initialize-l9
         true @putters l9-take-pending/ as-verb run >waiting
         if: $waiting something? then: {
           @messages $waiting .value queue.enqueue
-          $waiting .value $waiting .promise .resolve
+          $waiting .value $waiting .token .resolve
         } else: {
           if: it .empty? then: { _ @input-ready! };
           if: @output-ready something? then: { _ @output-ready .resolve };
@@ -1605,28 +1653,8 @@ to initialize-l9
       };
       $attempt
     }
-    put-promise/it-method{ >value
-      make.promise/ as-verb run >pending
-      if: @closed? then: { /closed $pending .reject } else: {
-        if: ( $value it .try-put ) then: { $value $pending .resolve } else: {
-          $value $pending make.rendezvous-offer/ as-verb run >offer
-          @putters $offer queue.enqueue
-        };
-      };
-      $pending
-    }
-    get-promise/it-method{
-      make.promise/ as-verb run >pending
-      if: @closed? then: { /closed $pending .reject } else: {
-        it .try-get >attempt
-        if: ( 0 $attempt array.get ) then: { 1 $attempt array.get $pending .resolve } else: {
-          @getters $pending queue.enqueue
-        };
-      };
-      $pending
-    }
     ~~ Native blocking operations: the waiting task owns the pending offer.
-    ~~ A Promise is allocated only by the explicit nonblocking adapters.
+    ~~ Asynchrony is provided by start-task.
     put/it-method{ >value
       if: @closed? then: { /closed raise };
       if: ( $value it .try-put ) then: { $value } else: {
@@ -1654,7 +1682,7 @@ to initialize-l9
         _ @input-ready! _ @output-ready!
         if: $input something? then: { /closed $input .reject };
         if: $output something? then: { /closed $output .reject };
-        while: { $putters queue.length 0 > } do: { /closed $putters queue.pull .promise .reject };
+        while: { $putters queue.length 0 > } do: { /closed $putters queue.pull .token .reject };
         while: { $getters queue.length 0 > } do: { /closed $getters queue.pull .reject };
       };
       it
@@ -1666,7 +1694,7 @@ to initialize-l9
   ~~ the monotonic task ID only while active; stale completion is inert.
   task-wait/class{
     maker{ >class >manual? >owner
-      $class make{ $owner :owner-id $manual? :manual? true :active? false :settled? false :failed? _ :value }
+      $class make{ $owner :owner-id $manual? :manual? true :active? false :settled? false :failed? _ :value _ :previous }
     }
     manual?/getter
     settled?/getter
@@ -1674,6 +1702,16 @@ to initialize-l9
     value/getter
     pending?/it-method{ if: @active? @settled? not and then: { true } else: { false }; }
     retire/it-method{ false @active?! _ @value! }
+    ~~ Invalidate before dispatching the exception; keep its reason so a
+    ~~ guarded nested callback cannot turn a canceled outer wait into success.
+    invalidate/it-method{ >reason
+      if: it .pending? then: { $reason @value! true @failed?! true @settled?! };
+    }
+    schedule/it-method{ >source
+      if: $source .resolved? then: { $source resolve-value/ object.@ it .resolve } else: {
+        $source reject-reason/ object.@ it .reject
+      };
+    }
     resolve/it-method{ >value $value false it .settle drop }
     reject/it-method{ >reason $reason true it .settle drop }
     settle/it-method{ >failed? >value
@@ -1687,11 +1725,6 @@ to initialize-l9
       } else: { false };
     }
   }
-  task-wait-observer/class{
-    maker{ >class >failed? >token $class make{ $token :token $failed? :failed? } }
-    run/it-method{ >value $value @failed? @token .settle drop _ }
-  }
-
   task/class{
     thing/superclass
     queue/class-attribute
@@ -1726,6 +1759,7 @@ to initialize-l9
         _          :result
         _          :error
         _          :promise
+        _          :body
         array[]    :subtasks
         array[]    :forks
         array[]    :fork-results
@@ -1827,6 +1861,24 @@ to initialize-l9
     ~~ Example inside a worker: 42 l9 .>result!
     result/attribute
     error/getter
+    promise/it-method{
+      if: @promise nothing? then: {
+        make.promise/ as-verb run @promise!
+        if: @done? then: { it .settle-promise };
+      };
+      @promise
+    }
+    settle-promise/it-method{
+      return-if( @promise nothing? )
+      if: @failed? then: { @error true } else: { @result false }; @promise .mark
+      if: ( @promise handlers/ object.@ stack.length 0 > ) then: {
+        ~~ Delivery is cleanup of a settled result, not cancelable work.
+        ~~ Even cancellation before dispatch must drain its observers.
+        { _ } l9-root l9-start-task/ as-verb run >notice
+        { .schedule } @promise 1 partial $notice .defer
+      };
+    }
+    then/it-method{ >no >yes $yes $no it .promise .then }
     ~~ L8-style task-level finalizers, distinct from VM control-stack defer.
     ~~ Blocks are ordinary Inox code Cells, executed in the Task's actor.
     defer/it-method{ >code
@@ -1887,11 +1939,25 @@ to initialize-l9
     }
     pause/it-method{ true @paused?! }
     resume/it-method{ false @paused?! it .schedule }
+    ~~ A synchronous adapter callback may itself wait in the same actor.
+    ~~ Keep the enclosing wait visible to cancellation until its scope exits.
+    push-wait/it-method{ >token
+      @wait-token $token previous/ object.!
+      $token @wait-token!
+    }
+    pop-wait/it-method{ >token
+      $token previous/ object.@ @wait-token!
+      _ $token previous/ object.!
+      $token .retire
+    }
     ~~ Native suspension of the current actor. A token belongs to one wait.
     wait-on/it-method{ >token
+      if: ( it not= l9 ) then: { /wait-of-other-task raise };
+      $token it .push-wait
+      try: { $token it .wait-installed } finally: { $token it .pop-wait };
+    }
+    wait-installed/it-method{ >token
       it >owner
-      if: ( $owner not= l9 ) then: { /wait-of-other-task raise };
-      $token $owner wait-token/ object.!
       try: {
         while: { $token .settled? not } do: {
           if: ( l9-ready-queue queue.length 0 = ) then: { /wait-no-runnable-task raise };
@@ -1900,11 +1966,7 @@ to initialize-l9
         };
         if: $token .failed? then: { $token .value raise };
         $token .value
-      } finally: {
-        $token .retire
-        _ $owner wait-token/ object.!
-        false $owner paused?/ object.!
-      };
+      } finally: { false $owner paused?/ object.! };
     }
     ~~ Await the terminal record, not a secondary Promise. The observer
     ~~ owns its token; canceling it does not cancel the observed Task.
@@ -1929,11 +1991,9 @@ to initialize-l9
         };
         it .id $source nothing? make.task-wait/ as-verb run >token
         if: $source something? then: {
-          $token false make.task-wait-observer/ as-verb run
-          $token true make.task-wait-observer/ as-verb run
-          $source .then drop
-        };
-        $token it .wait-on
+          try: { $token $source .observe $token it .wait-on }
+          finally: { $token $source .unobserve };
+        } else: { $token it .wait-on };
       };
     }
     signal/it-method{ >value
@@ -1958,8 +2018,10 @@ to initialize-l9
       true @pending-error?!
       ~~ Withdraw the uncommitted wait immediately, not at the next dispatch.
       ~~ The owning scope removes its FIFO entry during exception unwind.
-      if: @wait-token something? then: {
-        if: @wait-token .pending? then: { @wait-token .retire };
+      @wait-token >token
+      while: { $token something? } do: {
+        $reason $token .invalidate
+        $token previous/ object.@ >token!
       };
       false @paused?!
       it .schedule
@@ -2042,6 +2104,9 @@ to initialize-l9
   _ false false make.task/ as-verb run, drop
 
 initialize-l9
+
+~~ Start a normal callable in its own actor, with explicit captures.
+to start-task l9 l9-start-task
 
 ~~ Core Inox adapters: explicit operations instead of JavaScript callable objects.
 to boxon?
