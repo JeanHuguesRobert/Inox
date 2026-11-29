@@ -1,0 +1,125 @@
+// GPT-6.2 under Jean Hugues Noël Robert's direction, #41, 2026-11-29.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {VM} from './toy-runner.js';
+import {captureGraph} from './captured-graph.js';
+import {packGraph,planGraph,putArtifact,composeGraph,loadCachedGraph} from './graph-cache.js';
+import {hash} from '../../tools/inox-image/core.mjs';
+const verb=(vm,name)=>({name,type:'verb',value:vm.words.get(name)});
+function receive(packet,cache){
+ const missing=planGraph(packet.manifest,packet.digest,cache);
+ let bytes=0;
+ for(const d of missing)bytes+=putArtifact(cache,d,packet.artifacts.get(d));
+ return {missing:missing.length,bytes,manifestBytes:Buffer.byteLength(packet.manifest)};
+}
+function run(vm,c){vm.push(c);vm.invoke('run');}
+function observe(vm,c){run(vm,c);return vm.pop().value;}
+function balanced(vm){assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);}
+test('cold, base-cached and warm transport reuse code independently of graph-local IDs',()=>{
+ const s=new VM(),t=new VM(),cache=new Map();
+ s.evaluate('to a 7. to b a 2 +. to c b a +.');
+ t.evaluate('to a 99. to b 98. to c 97.');
+ const base=packGraph(captureGraph(s,[verb(s,'a'),verb(s,'b')]));
+ const fullGraph=captureGraph(s,[verb(s,'c')]);
+ const full=packGraph(fullGraph);
+ const cold=receive(full,new Map());
+ const seeded=receive(base,cache);
+ const before=new Map(cache);
+ const partial=receive(full,cache),warm=receive(full,cache);
+ assert.equal(cold.missing,3);assert.equal(seeded.missing,2);
+ assert.equal(partial.missing,1);assert.equal(warm.missing,0);assert.equal(warm.bytes,0);
+ assert.ok(partial.bytes<cold.bytes);
+ for(const [d,bytes] of before)assert.equal(cache.get(d),bytes);
+ assert.deepEqual(composeGraph(full.manifest,full.digest,cache),fullGraph);
+ const words=[...t.words];
+ const [c]=loadCachedGraph(t,full.manifest,full.digest,cache);
+ assert.equal(observe(t,c),16);
+ assert.deepEqual([...t.words],words);
+ assert.equal(observe(t,verb(t,'a')),99);
+ assert.equal(observe(t,verb(t,'c')),97);
+ balanced(s);balanced(t);
+ console.log('transport byte counts (code artifacts + manifest):',JSON.stringify({cold,partial,warm,base:seeded}));
+});
+test('same code bytes with different bound dependencies never silently retarget',()=>{
+ const s=new VM(),t=new VM(),cache=new Map();
+ s.evaluate('to q 7. to f q 1 +.');
+ const f=verb(s,'f');
+ s.evaluate('to q 9. to f q 1 +.');
+ const g=verb(s,'f');
+ const p=packGraph(captureGraph(s,[f,g]));
+ const m=JSON.parse(p.manifest);
+ const [first,second]=m.roots.map(r=>m.nodes[r.ref]);
+ assert.equal(first.digest,second.digest);
+ assert.notDeepEqual(first.links,second.links);
+ receive(p,cache);
+ const [a,b]=loadCachedGraph(t,p.manifest,p.digest,cache);
+ assert.notEqual(a.value,b.value);
+ assert.deepEqual([observe(t,a),observe(t,b)],[8,10]);
+ balanced(s);balanced(t);
+});
+test('cached templates preserve separate mutable instances, cycles and nested entries',()=>{
+ const s=new VM(),t=new VM(),cache=new Map();
+ s.evaluate('to pair 7 box >b $b { at } attach $b { dup at 1 + swap at! } attach. pair pair');
+ const i2=s.pop(),r2=s.pop(),i1=s.pop(),r1=s.pop();
+ s.evaluate('to maker { { 7 } }. maker');
+ const outer=s.pop();run(s,outer);const inner=s.pop();
+ s.evaluate('to cycle 1 box >a 2 box >b $b $a at! $a $b at! $a $b. cycle');
+ const y=s.pop(),x=s.pop();
+ const p=packGraph(captureGraph(s,[r1,i1,r2,i2,outer,inner,x,y]));
+ receive(p,cache);
+ const [r,i,rOther,,o,j,a,b]=loadCachedGraph(t,p.manifest,p.digest,cache);
+ run(t,i);assert.equal(observe(t,r),8);assert.equal(observe(t,rOther),7);
+ const [fresh]=loadCachedGraph(t,p.manifest,p.digest,cache);
+ assert.equal(observe(t,fresh),7);assert.equal(observe(t,r),8);
+ assert.equal(observe(t,o),j.value);assert.equal(observe(t,j),7);
+ t.push(a);t.invoke('at');assert.equal(t.pop().value,b.value);
+ t.push(b);t.invoke('at');assert.equal(t.pop().value,a.value);
+ balanced(s);balanced(t);
+});
+test('missing, corrupted or mislinked artifacts reject before destination mutation',()=>{
+ const s=new VM(),t=new VM(),cache=new Map();
+ s.evaluate('to q 7. to f q 1 +.');
+ const p=packGraph(captureGraph(s,[verb(s,'f')]));
+ const before={cells:t.cells.length,words:[...t.words],data:[...t.data]};
+ const unchanged=()=>assert.deepEqual({cells:t.cells.length,words:[...t.words],data:[...t.data]},before);
+ assert.throws(()=>loadCachedGraph(t,p.manifest,p.digest,cache),/missing artifact/);unchanged();
+ const [d,bytes]=p.artifacts.entries().next().value;
+ assert.throws(()=>putArtifact(cache,d,bytes+' '),/hash mismatch/);assert.equal(cache.size,0);
+ receive(p,cache);cache.set(d,bytes+' ');
+ assert.throws(()=>planGraph(p.manifest,p.digest,cache),/corrupted artifact/);
+ assert.throws(()=>loadCachedGraph(t,p.manifest,p.digest,cache),/corrupted artifact/);unchanged();
+ cache.set(d,bytes);
+ assert.throws(()=>loadCachedGraph(t,p.manifest+' ',p.digest,cache),/manifest hash mismatch/);unchanged();
+ const m=JSON.parse(p.manifest);
+ m.nodes.find(n=>n.kind==='code'&&n.links.length).links=[];
+ const bad=JSON.stringify(m);
+ assert.throws(()=>loadCachedGraph(t,bad,hash(bad),cache),/invalid template slot/);unchanged();
+ balanced(s);balanced(t);
+});
+test('changed dependency and changed mutable state send only the changed content',()=>{
+ const s=new VM(),t=new VM(),cache=new Map();
+ s.evaluate('to q 7. to f q 1 +.');
+ const first=packGraph(captureGraph(s,[verb(s,'f')]));
+ receive(first,cache);
+ s.evaluate('to q 9. to f q 1 +.');
+ const second=packGraph(captureGraph(s,[verb(s,'f')]));
+ assert.notEqual(first.digest,second.digest);
+ assert.equal(receive(second,cache).missing,1);
+ const [a]=loadCachedGraph(t,first.manifest,first.digest,cache);
+ const [b]=loadCachedGraph(t,second.manifest,second.digest,cache);
+ assert.deepEqual([observe(t,a),observe(t,b)],[8,10]);
+ s.evaluate('to pair 7 box >b $b { at } attach $b { dup at 1 + swap at! } attach. pair');
+ const inc=s.pop(),read=s.pop();
+ const initial=packGraph(captureGraph(s,[read,inc]));
+ receive(initial,cache);
+ run(s,inc);
+ const updated=packGraph(captureGraph(s,[read,inc]));
+ assert.notEqual(initial.digest,updated.digest);
+ assert.equal(receive(updated,cache).bytes,0);
+ const [r,i]=loadCachedGraph(t,initial.manifest,initial.digest,cache);
+ const [r2]=loadCachedGraph(t,updated.manifest,updated.digest,cache);
+ assert.equal(observe(t,r),7);assert.equal(observe(t,r2),8);
+ run(t,i);run(t,i);
+ assert.equal(observe(t,r),9);assert.equal(observe(t,r2),8);
+ balanced(s);balanced(t);
+});

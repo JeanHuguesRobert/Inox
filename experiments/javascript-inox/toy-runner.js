@@ -9,6 +9,7 @@ export class VM {
     this.words = new Map(); // name -> entry address
     this.primitiveEntries = new Set();
     this.IP = null;
+    this.paused = false;
     this.CSP = 0;
     this.DSP = 0;
     this.control = []; // addresses of return-address Cells
@@ -358,6 +359,7 @@ export class VM {
     } catch (error) {
       // A failed invocation must not leave a fake running frame behind.
       this.IP = null;
+      this.paused = false;
       this.control.length = 0;
       this.frames.clear();
       this.CSP = 0;
@@ -393,8 +395,12 @@ export class VM {
     }
     throw Error('undefined local: '+name);
   }
-  run() {
-    while (this.IP !== null) {
+  run(slice = Infinity) {
+    if (slice !== Infinity && (!Number.isSafeInteger(slice) || slice < 1))
+      throw Error('invalid instruction slice');
+    this.paused = false;
+    let executed = 0;
+    while (this.IP !== null && executed++ < slice) {
       if (++this.steps > this.maxSteps) throw new Error('instruction budget exceeded');
       const cell = this.cells[this.IP];
       if (!cell) throw new Error('invalid IP: ' + this.IP);
@@ -420,6 +426,8 @@ export class VM {
         default: throw new Error('unexecutable cell type: ' + cell.type);
       }
     }
+    this.paused = this.IP !== null;
+    return this.paused ? 'paused' : 'complete';
   }
   evaluate(source) {
     if (this.lexWithInox) {

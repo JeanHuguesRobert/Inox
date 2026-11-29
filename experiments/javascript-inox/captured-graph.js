@@ -5,7 +5,7 @@
 const LEGACY_FORMAT = 'inox.experimental.captured-graph.v0';
 const BOUND_FORMAT = 'inox.experimental.captured-graph.v1';
 export const FORMAT = 'inox.experimental.captured-graph.v2';
-const primitives = new Set(['dup', 'drop', 'swap', '+', '*', 'at', 'at!', 'run', 'block.return', 'block.relative', 'jump-relative', 'branch-relative-if',
+const primitives = new Set(['dup', 'drop', 'swap', '+', '*', 'at', 'at!', 'box', 'run', 'block.return', 'block.relative', 'jump-relative', 'branch-relative-if',
   'not', '<', '=', 'equal?', 'scope.enter', 'scope.leave',
   'local.create', 'local.read', 'local.write']);
 const scalar = v => v === null || typeof v === 'string' || typeof v === 'boolean' ||
@@ -30,20 +30,21 @@ const offset = c => {
   return c.value;
 };
 function region(cells, start, limit=cells.length) {
-  const entries = new Set([start]), positions = new Set(), branches = [];
+  const entries = new Set([start]), positions = new Set(), resumePositions = new Set(), branches = [];
   for (let ip=start; ip<limit; ip++) {
     const c=cells[ip];
     requireThat(named(c),'invalid instruction');
-    positions.add(ip);
+    positions.add(ip);resumePositions.add(ip);
     if (terminal(c)) {
       for (const target of branches)
         requireThat(positions.has(target) && !relative(cells[target]) &&
           !isPrimitive(cells[target],'block.relative'), 'relative target outside region or operand boundary');
-      return {end:ip+1,entries};
+      return {end:ip+1,entries,resumePositions};
     }
     if (isPrimitive(c,'block.relative')) {
       requireThat(ip>start && offset(cells[ip-1])===2 &&
         isPrimitive(cells[ip+2],'jump-relative'), 'invalid inline block layout');
+      resumePositions.add(ip+1);resumePositions.add(ip+2);
       const body=ip+3, end=body+offset(cells[ip+1]);
       requireThat(end>body && end<limit,'invalid inline block extent');
       const nested=region(cells,body,end);
@@ -58,8 +59,10 @@ function region(cells, start, limit=cells.length) {
   }
   throw Error('Inox graph: unterminated block');
 }
-export function captureGraph(vm, roots) {
-  idle(vm);
+export function captureGraph(vm, roots, {paused=false}={}) {
+  if (paused) requireThat(vm.paused===true && vm.IP!==null && vm.definition===null,
+    'VM is not at a paused instruction boundary');
+  else idle(vm);
   requireThat(Array.isArray(roots) && roots.length > 0, 'expected roots');
   const nodes = [], boxes = new Map(), code = new Map(), ranges = [];
   function reference(kind, identity, map, fill) {
@@ -201,4 +204,14 @@ export function loadGraph(vm, graph) {
     }
   }
   return roots.map(decode);
+}
+
+// A continuation position is an entry Cell plus a relative instruction offset.
+// Use the same region decoder as the image loader; no source address travels.
+export function validPosition(graph, rootIndex, offset) {
+  const c=graph.roots[rootIndex];
+  if(c?.type!=='block'||!Number.isSafeInteger(offset)||offset<0)return false;
+  let n=graph.nodes[c.ref], start=0;
+  if(n?.kind==='entry'){start=n.offset;n=graph.nodes[n.ref];}
+  return n?.kind==='code' && region(n.instructions,start).resumePositions.has(start+offset);
 }
