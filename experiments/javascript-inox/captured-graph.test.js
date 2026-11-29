@@ -68,10 +68,10 @@ test('box cycle and aliases preserve identity by graph-local references',()=>{
  t.push(y);t.invoke('at');assert.equal(t.pop().value,x.value);
  balanced(s);balanced(t);
 });
-test('reject unsupported host objects and control-flow blocks rather than flattening',()=>{
+test('reject unsupported host objects and absolute jumps rather than flattening',()=>{
  const s=fresh();
  assert.throws(()=>captureGraph(s,[{name:'',type:'literal',value:{x:1}}]),/unsupported Cell/);
- s.evaluate('to maker { true { 1 } if }. maker');
+ s.evaluate('to maker { 1 jump }. maker');
  assert.throws(()=>captureGraph(s,[s.pop()]),/unsupported primitive/);
  balanced(s);
 });
@@ -171,4 +171,110 @@ test('legacy v0 reads unchanged, malformed verb references reject without mutati
   assert.equal(t.cells.length,before);
  }
  balanced(s);balanced(t);
+});
+
+// Existing relative layout: no source or compiler needed at destination.
+for (const reader of [false,true]) test('structured control survives relocation, reader='+reader,()=>{
+ const s=fresh(reader),t=fresh(!reader),u=fresh(reader);
+ t.evaluate('to filler 11 22 33 44 55 66 77 88 99.');
+ const cases=[
+  ['{ { 7 } run 2 + }',9],
+  ['{ { { 7 } } run run }',7],
+  ['{ if: true then: { 7 } else: { 8 }; }',7],
+  ['{ if: false then: { 7 } else: { 8 }; }',8],
+  ['{ 0 while: { dup 3 < } do: { 1 + }; }',3],
+  ['{ 4 while: { dup 3 < } do: { 1 + }; }',4],
+  ['{ 0 do: { 1 + } until: { dup 3 equal? }; }',3],
+  ['{ 0 while: { dup 10 < } do: { if: dup 3 equal? then: { break }; 1 + }; }',3],
+  ['{ 0 while: { dup 1000 < } do: { 1 + }; }',1000],
+  ['{ 7 >x 0 while: { dup 3 < } do: { 8 >x break }; drop $x }',7],
+ ];
+ for (const [body,expected] of cases) {
+  s.evaluate('to maker '+body+'. maker');
+  const root=s.pop(),g=captureGraph(s,[root]);
+  const [copy]=loadGraph(t,JSON.parse(JSON.stringify(g)));
+  const [again]=loadGraph(u,JSON.parse(JSON.stringify(captureGraph(t,[copy]))));
+  assert.notEqual(copy.value,root.value);
+  for (const [vm,block] of [[s,root],[t,copy],[u,again]]) {
+   assert.equal(observe(vm,block).value,expected,body);balanced(vm);
+  }
+ }
+ console.log('structured cases: '+cases.length+'; three VMs; 1000-iteration loop');
+});
+test('escaped inner block and outer block preserve code identity in both root orders',()=>{
+ const s=fresh();
+ s.evaluate('to maker { { 7 } }. maker');
+ const outer=s.pop(),inner=observe(s,outer);
+ for (const reverse of [false,true]) {
+  const t=fresh();
+  const roots=reverse?[inner,outer]:[outer,inner];
+  const g=captureGraph(s,roots);
+  assert.equal(g.nodes.filter(n=>n.kind==='code').length,1);
+  assert.equal(g.nodes.filter(n=>n.kind==='entry').length,1);
+  const loaded=loadGraph(t,JSON.parse(JSON.stringify(g)));
+  const [o,i]=reverse?loaded.reverse():loaded;
+  assert.equal(observe(t,o).value,i.value);
+  assert.equal(observe(t,i).value,7);
+  balanced(t);
+ }
+ balanced(s);
+});
+test('malformed relative operands, cross-region branches and entry offsets reject before mutation',()=>{
+ const s=fresh(),t=fresh();
+ s.evaluate('to maker { { 7 } }. maker');
+ const outer=s.pop(),inner=observe(s,outer),g=captureGraph(s,[outer,inner]);
+ const before={cells:t.cells.length,words:[...t.words],data:[...t.data]};
+ for (const corrupt of [
+  x=>{x.nodes[0].instructions[0].value=3;},
+  x=>{x.nodes[0].instructions[2].value=9999;},
+  x=>{x.nodes[0].instructions[2].value=1.5;},
+  x=>{x.nodes.find(n=>n.kind==='entry').offset=1;},
+  x=>{x.nodes.find(n=>n.kind==='entry').ref=1;},
+  x=>{x.format='inox.experimental.captured-graph.v1';}
+ ]) {
+  const bad=JSON.parse(JSON.stringify(g));corrupt(bad);
+  assert.throws(()=>loadGraph(t,bad),/Inox graph/);
+  assert.deepEqual({cells:t.cells.length,words:[...t.words],data:[...t.data]},before);
+ }
+ s.evaluate('to maker { if: true then: { 7 } else: { 8 }; }. maker');
+ const h=captureGraph(s,[s.pop()]);
+ const a=h.nodes[0].instructions;
+ const branch=a.findIndex(c=>c.name==='branch-relative-if');
+ a[branch-1].value=9999;
+ assert.throws(()=>loadGraph(t,h),/relative target/);
+ assert.equal(t.cells.length,before.cells);
+ balanced(s);balanced(t);
+});
+test('v1 bound and symbolic graph remains readable',()=>{
+ const s=fresh(),t=fresh();
+ s.evaluate('to q 7. to maker /q tag.to-verb 0 partial /q as-verb 0 partial. maker');
+ const late=s.pop(),early=s.pop(),g=captureGraph(s,[early,late]);
+ g.format='inox.experimental.captured-graph.v1';
+ t.evaluate('to q 9.');
+ const [a,b]=loadGraph(t,JSON.parse(JSON.stringify(g)));
+ assert.deepEqual([observe(t,a).value,observe(t,b).value],[7,9]);
+ balanced(s);balanced(t);
+});
+test('captured box and structured loop retain shared state and relative operands',()=>{
+ const s=fresh(),t=fresh(),u=fresh();
+ s.evaluate('to maker 7 box >b $b { at } attach $b { while: { dup at 10 < } do: { dup dup at 1 + swap at! }; drop } attach. maker');
+ const inc=s.pop(),read=s.pop(),g=captureGraph(s,[read,inc]);
+ const [r,i]=loadGraph(t,JSON.parse(JSON.stringify(g)));
+ assert.deepEqual(captureGraph(t,[r,i]),g);
+ run(t,i);assert.equal(observe(t,r).value,10);
+ assert.equal(observe(s,read).value,7);
+ const [r2,i2]=loadGraph(u,JSON.parse(JSON.stringify(captureGraph(t,[r,i]))));
+ run(u,i2);assert.equal(observe(u,r2).value,10);
+ [s,t,u].forEach(balanced);
+});
+test('a relative branch into a nested body is rejected even inside the allocated region',()=>{
+ const s=fresh(),t=fresh();
+ s.evaluate('to maker { if: true then: { { 7 } run } else: { 8 }; }. maker');
+ const g=captureGraph(s,[s.pop()]),a=g.nodes[0].instructions;
+ const branch=a.findIndex(c=>c.name==='branch-relative-if');
+ const inner=a.findIndex(c=>c.name==='block.relative')+3;
+ a[branch-1].value=inner-branch-1;
+ const before=t.cells.length;
+ assert.throws(()=>loadGraph(t,g),/relative target/);
+ assert.equal(t.cells.length,before);balanced(s);balanced(t);
 });
