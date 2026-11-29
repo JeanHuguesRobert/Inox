@@ -55,6 +55,8 @@
     "test:l9-ready-queue": "node scripts/test-l9-ready-queue.js",
     "test:l9-error-delivery": "node scripts/test-l9-error-delivery.js",
     "test:l9-join": "node scripts/test-l9-join.js",
+    "test:l9-task-wait": "node scripts/test-l9-task-wait.js",
+    "test:l9-native-queue": "node scripts/test-l9-native-queue.js",
     "test:inox-guarded-exceptions": "node scripts/test-inox-guarded-exceptions.js",
     "test:inox-try-finally": "node scripts/test-inox-try-finally.js",
     "test:javascript-inox": "npm run build && node --test experiments/javascript-inox/*.test.js tools/inox-image/test.mjs"

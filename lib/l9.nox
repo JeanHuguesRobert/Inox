@@ -513,32 +513,32 @@ to l9-complete-current
   while: { $deferred array.length 0 > } do: {
     $deferred array.pop >cleanup
     { $cleanup .run }
-    { >reason $reason $finished error/ object.! }
+    { >reason $reason $finished error/ object.! true $finished failed?/ object.! }
     run-guarded
   };
   false $finished defer-phase?/ object.!
-  $finished error/ object.@ >failure-reason
-  if: $failure-reason something? then: {
+  if: ( $finished failed?/ object.@ ) then: {
     $finished failure-hook/ object.@ >hook
     if: $hook something? then: {
       { $hook .run( $finished error/ object.@ )
         _ $finished error/ object.!
+        false $finished failed?/ object.!
       }
-      { >reason $reason $finished error/ object.! }
+      { >reason $reason $finished error/ object.! true $finished failed?/ object.! }
       run-guarded
     };
   } else: {
     $finished success-hook/ object.@ >hook
     if: $hook something? then: {
       { $hook .run( $finished result/ object.@ ) }
-      { >reason $reason $finished error/ object.! }
+      { >reason $reason $finished error/ object.! true $finished failed?/ object.! }
       run-guarded
     };
   };
   $finished final-hook/ object.@ >hook
   if: $hook something? then: {
     { $hook .run( $finished error/ object.@ $finished result/ object.@ ) }
-    { >reason $reason $finished error/ object.! }
+    { >reason $reason $finished error/ object.! true $finished failed?/ object.! }
     run-guarded
   };
   ~~ Drop callback-owning references: the parent may keep this Task for
@@ -576,7 +576,7 @@ to l9-complete-current
     array[] $finished subtasks/ object.!
     array[] $finished forks/ object.!
     array[] $finished failed-children/ object.!
-    if: ( $finished error/ object.@ something? ) then: {
+    if: ( $finished failed?/ object.@ ) then: {
       $parent-task failed-children/ object.@ $finished array.push
     };
     $parent-task pending-children/ object.@ 1 - $parent-task pending-children/ object.!
@@ -592,10 +592,35 @@ to l9-complete-current
   ~~ ACTOR has its own temporary VM pin until the following switch.
   _ $finished actor/ object.!
   $finished .id l9-unregister-task
+  ~~ Deliver only after terminal cleanup and actor detachment. Native
+  ~~ wait tokens schedule other actors; no user callback runs here.
+  $finished completion-waiters/ object.@ >waiters
+  while: { $waiters queue.length 0 > } do: {
+    $waiters queue.pull >token
+    if: $finished .failure? then: { $finished .error $token .reject } else: { $finished .result $token .resolve };
+  };
+
+~~ If the last runnable actor terminates, return control to a suspended
+~~ awaiter so it can report quiescence rather than silently halt the VM.
+~~ No timers or external event source are assumed in this local scheduler.
+to l9-dispatch-after-completion
+  l9-dispatch-next
+  0 >idx
+  while: { $idx l9-task-registry array.length < } do: {
+    $idx l9-task-registry array.get >candidate
+    if: $candidate something? then: {
+      if: ( $candidate wait-token/ object.@ something? ) then: {
+        $candidate .resume
+        l9-dispatch-next
+        return
+      };
+    };
+    $idx ++ >idx!
+  };
 
 to l9-actor-finish
   l9-complete-current
-  l9-dispatch-next
+  l9-dispatch-after-completion
   halt-actor
 
 ~~ 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
@@ -609,11 +634,12 @@ to l9-uncaught-error
   l9 >failed-task
   if: $failed-task something? then: {
     $reason $failed-task error/ object.!
+    true $failed-task failed?/ object.!
     ~~ The exception has already entered the actor. Do not leave its
     ~~ transport flag set while failure/final callbacks may yield.
     false $failed-task pending-error?/ object.!
     l9-complete-current
-    l9-dispatch-next
+    l9-dispatch-after-completion
     halt-actor
   };
   $reason FATAL
@@ -629,6 +655,27 @@ to outcome-copy-values
     $idx ++ >idx!
   };
   $copy
+
+~~ Withdraw a pending operation by identity, preserving other FIFO entries.
+to l9-withdraw
+  >target >fifo
+  $fifo queue.length >count
+  0 >idx
+  while: { $idx $count < } do: {
+    $fifo queue.pull >entry
+    if: ( $entry $target same? ) then: { } else: { $fifo $entry queue.enqueue };
+    $idx ++ >idx!
+  };
+
+to l9-take-pending
+  >fifo >offers?
+  _ >entry
+  while: { $fifo queue.length 0 > } do: {
+    $fifo queue.pull >candidate
+    if: $offers? then: { $candidate .promise } else: { $candidate }; >sink
+    if: $sink .pending? then: { $candidate >entry! break };
+  };
+  $entry
 
 to initialize-l9
 
@@ -682,6 +729,7 @@ to initialize-l9
     }
     resolved?/method{ .$resolved? }
     rejected?/method{ .$rejected? }
+    pending?/it-method{ if: ( @resolved? or @rejected? ) then: { false } else: { true }; }
     ~~ 2026-11-23: GPT-6 coding agent under Jean Hugues Noel Robert.
     ~~ @schedule denotes an object FIELD, not the schedule method. Dispatch
     ~~ the actual method on the promise receiver after settling it.
@@ -1529,8 +1577,8 @@ to initialize-l9
     then/it-method{ >on-reject >on-resolve $on-resolve $on-reject it .promise .then }
     try-put/it-method{ >value
       if: @closed? it .full? or then: { false } else: {
-        if: ( @getters queue.length 0 > ) then: {
-          @getters queue.pull >waiting
+        false @getters l9-take-pending/ as-verb run >waiting
+        if: $waiting something? then: {
           $value $waiting .resolve
         } else: {
           @messages $value queue.enqueue
@@ -1546,8 +1594,8 @@ to initialize-l9
       if: it .empty? then: { $attempt false array.push } else: {
         @messages queue.pull >value
         $attempt true array.push $attempt $value array.push
-        if: ( @putters queue.length 0 > ) then: {
-          @putters queue.pull >waiting
+        true @putters l9-take-pending/ as-verb run >waiting
+        if: $waiting something? then: {
           @messages $waiting .value queue.enqueue
           $waiting .value $waiting .promise .resolve
         } else: {
@@ -1557,7 +1605,7 @@ to initialize-l9
       };
       $attempt
     }
-    put/it-method{ >value
+    put-promise/it-method{ >value
       make.promise/ as-verb run >pending
       if: @closed? then: { /closed $pending .reject } else: {
         if: ( $value it .try-put ) then: { $value $pending .resolve } else: {
@@ -1567,7 +1615,7 @@ to initialize-l9
       };
       $pending
     }
-    get/it-method{
+    get-promise/it-method{
       make.promise/ as-verb run >pending
       if: @closed? then: { /closed $pending .reject } else: {
         it .try-get >attempt
@@ -1576,6 +1624,26 @@ to initialize-l9
         };
       };
       $pending
+    }
+    ~~ Native blocking operations: the waiting task owns the pending offer.
+    ~~ A Promise is allocated only by the explicit nonblocking adapters.
+    put/it-method{ >value
+      if: @closed? then: { /closed raise };
+      if: ( $value it .try-put ) then: { $value } else: {
+        l9 .id false make.task-wait/ as-verb run >token
+        $value $token make.rendezvous-offer/ as-verb run >offer
+        @putters $offer queue.enqueue
+        try: { $token l9 .wait-on } finally: { @putters $offer l9-withdraw/ as-verb run };
+      };
+    }
+    get/it-method{
+      if: @closed? then: { /closed raise };
+      it .try-get >attempt
+      if: ( 0 $attempt array.get ) then: { 1 $attempt array.get } else: {
+        l9 .id false make.task-wait/ as-verb run >token
+        @getters $token queue.enqueue
+        try: { $token l9 .wait-on } finally: { @getters $token l9-withdraw/ as-verb run };
+      };
     }
     close/it-method{
       if: @closed? not then: {
@@ -1591,6 +1659,37 @@ to initialize-l9
       };
       it
     }
+  }
+
+  ~~ 2026-11-29, Inox #42. One independent token per suspension.
+  ~~ Observers own the token, never the Task or actor. The token resolves
+  ~~ the monotonic task ID only while active; stale completion is inert.
+  task-wait/class{
+    maker{ >class >manual? >owner
+      $class make{ $owner :owner-id $manual? :manual? true :active? false :settled? false :failed? _ :value }
+    }
+    manual?/getter
+    settled?/getter
+    failed?/getter
+    value/getter
+    pending?/it-method{ if: @active? @settled? not and then: { true } else: { false }; }
+    retire/it-method{ false @active?! _ @value! }
+    resolve/it-method{ >value $value false it .settle drop }
+    reject/it-method{ >reason $reason true it .settle drop }
+    settle/it-method{ >failed? >value
+      if: @active? @settled? not and then: {
+        $value @value! $failed? @failed?! true @settled?!
+        @owner-id 1 - l9-task-registry array.get >owner
+        if: $owner something? then: {
+          if: ( $owner not= l9 ) then: { $owner .resume };
+        };
+        true
+      } else: { false };
+    }
+  }
+  task-wait-observer/class{
+    maker{ >class >failed? >token $class make{ $token :token $failed? :failed? } }
+    run/it-method{ >value $value @failed? @token .settle drop _ }
   }
 
   task/class{
@@ -1639,6 +1738,9 @@ to initialize-l9
         false      :exiting?
         0          :pending-children
         false      :joining?
+        _          :wait-token
+        queue[]    :completion-waiters
+        false      :failed?
         0          :fork-parent-index
       } >it
       ~~ Task ids are monotonic (1-based), registry indices are 0-based.
@@ -1718,8 +1820,8 @@ to initialize-l9
       true @should-stop?!
     }
     stop/it-method{ true it .stop-because }
-    success?/it-method{ ( @done? and @error nothing? ) }
-    failure?/it-method{ ( @done? and @error something? ) }
+    success?/it-method{ ( @done? and @failed? not ) }
+    failure?/it-method{ ( @done? and @failed? ) }
     ~~ The result is an explicitly owned Cell, not an implicit snapshot of
     ~~ all remaining data stack values. An array can hold multiple results.
     ~~ Example inside a worker: 42 l9 .>result!
@@ -1785,11 +1887,60 @@ to initialize-l9
     }
     pause/it-method{ true @paused?! }
     resume/it-method{ false @paused?! it .schedule }
-    ~~ #2026: Old code had: await/it-method{  with condition/ parameters
-    await/it-method{  with condition/ parameter
+    ~~ Native suspension of the current actor. A token belongs to one wait.
+    wait-on/it-method{ >token
+      it >owner
+      if: ( $owner not= l9 ) then: { /wait-of-other-task raise };
+      $token $owner wait-token/ object.!
+      try: {
+        while: { $token .settled? not } do: {
+          if: ( l9-ready-queue queue.length 0 = ) then: { /wait-no-runnable-task raise };
+          $owner .pause
+          l9-dispatch-next
+        };
+        if: $token .failed? then: { $token .value raise };
+        $token .value
+      } finally: {
+        $token .retire
+        _ $owner wait-token/ object.!
+        false $owner paused?/ object.!
+      };
     }
-    ~~ #2026: Old code had: signal/it-method{  with result/ parameters
-    signal/it-method{  with result/ parameter
+    ~~ Await the terminal record, not a secondary Promise. The observer
+    ~~ owns its token; canceling it does not cancel the observed Task.
+    wait-task/it-method{ >source
+      if: ( $source = it ) then: { /wait-self raise };
+      if: $source .done? then: {
+        if: $source .failure? then: { $source .error raise };
+        $source .result
+      } else: {
+        it .id false make.task-wait/ as-verb run >token
+        $source completion-waiters/ object.@ >waiters
+        $waiters $token queue.enqueue
+        try: { $token it .wait-on } finally: { $waiters $token l9-withdraw/ as-verb run };
+      };
+    }
+    ~~ Task, Promise observation or a manual one-shot signal. No async syntax.
+    wait/it-method{ >source
+      if: ( it not= l9 ) then: { /wait-of-other-task raise };
+      if: ( $source class-of /task = ) then: { $source it .wait-task } else: {
+        if: $source something? then: {
+          if: ( $source class-of /promise not= ) then: { /wait-requires-promise raise };
+        };
+        it .id $source nothing? make.task-wait/ as-verb run >token
+        if: $source something? then: {
+          $token false make.task-wait-observer/ as-verb run
+          $token true make.task-wait-observer/ as-verb run
+          $source .then drop
+        };
+        $token it .wait-on
+      };
+    }
+    signal/it-method{ >value
+      @wait-token >token
+      if: $token something? then: {
+        if: $token .manual? then: { $value false $token .settle } else: { false };
+      } else: { false };
     }
     ~~ 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
     ~~ Self-directed raises use the current actor's VM guard immediately;
@@ -1805,6 +1956,11 @@ to initialize-l9
       return-if( @pending-error? )
       $reason @error!
       true @pending-error?!
+      ~~ Withdraw the uncommitted wait immediately, not at the next dispatch.
+      ~~ The owning scope removes its FIFO entry during exception unwind.
+      if: @wait-token something? then: {
+        if: @wait-token .pending? then: { @wait-token .retire };
+      };
       false @paused?!
       it .schedule
     }

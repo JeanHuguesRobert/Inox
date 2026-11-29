@@ -1,0 +1,30 @@
+// 2026-11-29 — GPT-6.2 under JHR, Inox #42.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const cwd=fileURLToPath(new URL('..',import.meta.url));
+const cases=[
+ ['wait for another Task without a Promise','to worker 42 l9 .>result!. to p l9 .spawn( worker/ as-verb definition ) >child $child .resume $child l9 .wait out $child .done? out $child actor/ object.@ nothing? out l9 .join drop. p','4211'],
+ ['wait for already completed Task retains result','to worker false l9 .>result!. to p l9 .spawn( worker/ as-verb definition ) >child $child .resume l9 .join drop $child l9 .wait out $child l9 .wait out. p','00'],
+ ['Task wait reports original failure','to worker /bad raise. to p l9 .spawn( worker/ as-verb definition ) >child $child .resume try: { $child l9 .wait drop "BAD" out } catch: { >e $e out }; $child .failure? out l9 .join drop. p','bad1'],
+ ['void Task failure remains failure','to worker _ raise. to p l9 .spawn( worker/ as-verb definition ) >child $child .resume try: { $child l9 .wait drop "BAD" out } catch: { >e $e nothing? out }; $child .failure? out l9 .join drop. p','11'],
+ ['self wait fails without changing task state','to p try: { l9 l9 .wait drop "BAD" out } catch: { >e $e out }; l9 .paused? out. p','wait-self0'],
+ ['canceled observer does not cancel observed Task','global: target/ is: _; global: pending/ is: _; to observed pending l9 .wait l9 .>result!. to observer target l9 .wait drop "BAD" out. to p make.promise pending! l9 .spawn( observed/ as-verb definition ) target! l9 .spawn( observer/ as-verb definition ) >c target .resume $c .resume l9-dispatch-next $c .cancel l9-dispatch-next target completion-waiters/ object.@ queue.length out target .done? out 7 pending .resolve target l9 .wait out l9 .join drop. p','007'],
+ ['already fulfilled promise returns its typed value','to p make.promise >a false $a .resolve $a l9 .wait out l9 .paused? out. p','00'],
+ ['already fulfilled void returns one void','to p make.promise >a _ $a .resolve $a l9 .wait nothing? out. p','1'],
+ ['already rejected promise raises in waiting actor','to p make.promise >a /bad $a .reject try: { $a l9 .wait drop "BAD" out } catch: { >e $e out }; l9 .paused? out. p','bad0'],
+ ['false and void rejection remain failures','to p make.promise >a false $a .reject try: { $a l9 .wait drop "BAD" out } catch: { >e $e false = out }; make.promise >b _ $b .reject try: { $b l9 .wait drop "BAD" out } catch: { >e $e nothing? out };. p','11'],
+ ['pending promise is fulfilled by another actor','global: pending/ is: _; to worker "W" out 7 pending .resolve. to p make.promise pending! l9-root .spawn( worker/ as-verb definition ) >w $w .resume pending l9 .wait out l9 .join drop. p','W7'],
+ ['pending promise rejection is caught in waiter','global: pending/ is: _; to worker /bad pending .reject. to p make.promise pending! l9-root .spawn( worker/ as-verb definition ) >w $w .resume try: { pending l9 .wait drop "BAD" out } catch: { >e $e out }; l9 .join drop. p','bad'],
+ ['manual wait accepts exactly one signal including false','to worker false l9-root .signal out 8 l9-root .signal out. to p l9-root .spawn( worker/ as-verb definition ) >w $w .resume _ l9 .wait out l9 .join drop. p','100'],
+ ['signal is not a substitute for promise settlement','global: pending/ is: _; to worker 8 l9-root .signal out 9 pending .resolve. to p make.promise pending! l9-root .spawn( worker/ as-verb definition ) >w $w .resume pending l9 .wait out l9 .join drop. p','09'],
+ ['root cannot await another task on its behalf','to worker 7 out. to p l9-root .spawn( worker/ as-verb definition ) >child try: { _ $child .wait drop "BAD" out } catch: { >e $e out }; $child .resume l9 .join drop. p','wait-of-other-task7'],
+ ['no runnable actor raises and clears wait state','to p make.promise >a try: { $a l9 .wait drop "BAD" out } catch: { >e $e out }; l9 .paused? out 7 l9 .signal out 9 $a .resolve l9 .paused? out. p','wait-no-runnable-task000'],
+ ['last runnable actor completes without settling root wait','to worker "W" out. to p make.promise >a l9-root .spawn( worker/ as-verb definition ) >child $child .resume try: { $a l9 .wait drop "BAD" out } catch: { >e $e out }; l9 .join array.length out. p','Wwait-no-runnable-task1'],
+ ['spurious resume does not complete a pending wait','global: pending/ is: _; to first l9-root .resume "A" out. to second "B" out 7 pending .resolve. to p make.promise pending! l9-root .spawn( first/ as-verb definition ) >a l9-root .spawn( second/ as-verb definition ) >b $a .resume $b .resume pending l9 .wait out l9 .join drop. p','AB7'],
+ ['Port operation can be awaited','global: pp/ is: _; to worker 7 pp .put l9 .wait drop "A" out. to p make.port pp! l9-root .spawn( worker/ as-verb definition ) >c $c .resume pp .get l9 .wait out l9 .join drop. p','A7'],
+ ['stale settlement after external raise does not wake a later wait','global: old/ is: _; global: fresh/ is: _; to worker try: { old l9 .wait drop } catch: { >e $e out }; fresh l9 .wait out. to p make.promise old! make.promise fresh! l9-root .spawn( worker/ as-verb definition ) >c $c .resume l9-dispatch-next /interrupt $c .raise l9-dispatch-next 9 old .resolve $c .paused? out 7 fresh .resolve l9 .join drop. p','interrupt17'],
+ ['canceled waiter unwinds its own scope before late settlement','global: pending/ is: _; to worker scope finally{ "F" out } pending l9 .wait drop "BAD" out. to p make.promise pending! l9-root .spawn( worker/ as-verb definition ) >c $c .resume l9-dispatch-next $c .cancel l9 .join drop 7 pending .resolve $c .done? out. p','F1'],
+];
+for(const [name,source,expected] of cases){const r=spawnSync(process.execPath,['bin/inox.js','-e',source],{cwd,encoding:'utf8',timeout:15000,env:{...process.env,INOX_WITH_L9:'1',INOX_L9:'0',INOX_FULL:'0'}});assert.equal(r.status,0,`${name}: ${r.stdout} ${r.stderr}`);assert.doesNotMatch(r.stdout+r.stderr,/FATAL:|missing-verb|Assert failure|Invalid return/);assert.equal(r.stdout,expected,name);console.log('PASS '+name)}
+console.log(`L9 Task.wait/signal: ${cases.length}/${cases.length}`);
