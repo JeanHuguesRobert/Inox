@@ -48,6 +48,7 @@
     "test:l9-combinator": "node scripts/test-l9-combinator.js",
     "test:l9-rendezvous": "node scripts/test-l9-rendezvous.js",
     "test:l9-native-rendezvous": "node scripts/test-l9-native-rendezvous.js",
+    "test:l9-generator-lifetime": "node scripts/test-l9-generator-lifetime.js",
     "test:l9-message-queue": "node scripts/test-l9-message-queue.js",
     "test:l9-semaphore": "node scripts/test-l9-semaphore.js",
     "test:l9-native-sync": "node scripts/test-l9-native-sync.js",

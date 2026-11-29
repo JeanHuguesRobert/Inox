@@ -569,6 +569,18 @@ to l9-complete-current
   _ $finished success-hook/ object.!
   _ $finished final-hook/ object.!
   _ $finished body/ object.!
+  ~~ Managed producers are scoped children, unlike independent spawned work.
+  $finished subtasks/ object.@ .each{ >child
+    if: ( $child generator/ object.@ something? ) then: { $child .cancel };
+  }
+  $finished generator/ object.@ >generator
+  _ $finished generator/ object.!
+  if: $generator something? then: {
+    if: ( $finished failed?/ object.@ ) then: {
+      true $finished .error array[] make.outcome/ as-verb run
+    } else: { $finished .result parole-input/ as-verb run };
+    $generator .finish
+  };
   ~~ A callback may have yielded; keep these state transitions LAST.
   true $finished done?/ object.!
   false $finished finalizing?/ object.!
@@ -789,6 +801,13 @@ to initialize-l9
         if: ( $handler $target same? ) then: { } else: { $remaining $handler stack.push };
       }
       $remaining @handlers!
+    }
+    notify-async/it-method{
+      if: ( @handlers stack.length 0 > ) then: {
+        ~~ Delivery of a settled result survives pre-dispatch cancellation.
+        { _ } l9-root l9-start-task/ as-verb run >notice
+        { .schedule } it 1 partial $notice .defer
+      };
     }
     schedule/it-method{
       return-if( @resolved? @rejected? or not )
@@ -1368,11 +1387,11 @@ to initialize-l9
       if: it .available? then: { @head .value $pending .resolve };
       $pending
     }
-    close/it-method{
+    close-because/it-method{ >reason
       @readiness >pending
       _ @readiness!
-      if: $pending something? then: { /closed $pending .reject };
-      while: { it .available? } do: { /closed it .take .token .reject };
+      while: { it .available? } do: { $reason it .take .token .reject };
+      $pending
     }
   }
   rendezvous-core/class{
@@ -1380,14 +1399,14 @@ to initialize-l9
       make{
         make.rendezvous-side/ as-verb run :producers
         make.rendezvous-side/ as-verb run :consumers
-        false :closed?
+        false :closed? /closed :close-reason
       }
     }
     closed?/getter
     side/it-method{ >which if: ( $which 0 = ) then: { @producers } else: { @consumers }; }
     ready/it-method{ >which
       if: @closed? then: {
-        make.promise/ as-verb run >pending /closed $pending .reject $pending
+        make.promise/ as-verb run >pending @close-reason $pending .reject $pending
       } else: { $which it .side .ready };
     }
     try-exchange/it-method{ >which >value
@@ -1405,7 +1424,7 @@ to initialize-l9
     ~~ Native rendezvous: no Promise on the blocking path. Install the
     ~~ wait token BEFORE offer notification, which may call user code.
     exchange/it-method{ >which >value
-      if: @closed? then: { /closed raise };
+      if: @closed? then: { @close-reason raise };
       $value $which it .try-exchange >attempt
       if: ( 0 $attempt array.get ) then: { 1 $attempt array.get } else: {
         l9 >owner
@@ -1422,10 +1441,24 @@ to initialize-l9
         };
       };
     }
-    close/it-method{
-      if: @closed? not then: { true @closed?! @producers .close @consumers .close };
+    close-because/it-method{ >async? >reason
+      if: @closed? not then: {
+        $reason @close-reason! true @closed?!
+        $reason @producers .close-because >a
+        $reason @consumers .close-because >b
+        if: $a something? then: { $reason true $a .mark };
+        if: $b something? then: { $reason true $b .mark };
+        if: $async? then: {
+          if: $a something? then: { $a .notify-async };
+          if: $b something? then: { $b .notify-async };
+        } else: {
+          try: { if: $a something? then: { $a .schedule }; }
+          finally: { if: $b something? then: { $b .schedule }; };
+        };
+      };
       it
     }
+    close/it-method{ /closed false it .close-because }
   }
   port/class{
     maker{ make{ make.rendezvous-core/ as-verb run :core } }
@@ -1440,18 +1473,36 @@ to initialize-l9
     signal/it-method{ >value $value it .try-put }
   }
   generator/class{
-    maker{ make{ make.rendezvous-core/ as-verb run :core } }
+    maker{ make{ make.rendezvous-core/ as-verb run :core 0 :producer-id _ :terminal } }
+    terminal/getter
+    check-producer/it-method{
+      if: ( @producer-id 0 not= ) then: {
+        if: ( @producer-id l9 .id not= ) then: { /generator-not-producer raise };
+      };
+    }
     closed?/it-method{ @core .closed? }
     get/it-method{ 0 @core .ready }
     put/it-method{ 1 @core .ready }
     promise/it-method{ it .get }
     then/it-method{ >on-reject >on-resolve $on-resolve $on-reject it .promise .then }
     next/it-method{ >value $value 1 @core .exchange }
-    yield/it-method{ >value $value 0 @core .exchange }
+    yield/it-method{ >value it .check-producer $value 0 @core .exchange }
     try-next/it-method{ >value $value 1 @core .try-exchange }
-    try-yield/it-method{ >value $value 0 @core .try-exchange }
+    try-yield/it-method{ >value it .check-producer $value 0 @core .try-exchange }
     signal/it-method{ >value $value it .try-yield }
-    close/it-method{ @core .close drop it }
+    finish/it-method{ >event
+      $event @terminal!
+      if: $event .failed? then: { $event .error } else: { /closed }; true @core .close-because drop
+    }
+    close/it-method{
+      if: ( @producer-id 0 > ) then: {
+        ( @producer-id 1 - ) l9-task-registry array.get >owner
+        if: $owner something? then: {
+          if: ( $owner not= l9 ) then: { $owner .cancel };
+        };
+      };
+      @core .close drop it
+    }
   }
 
   ~~ 2026-11-29: GPT-6.2 under JHR, Inox #42. Bounded L8 MessageQueue.
@@ -1721,6 +1772,7 @@ to initialize-l9
         _          :error
         _          :promise
         _          :body
+        _          :generator
         array[]    :subtasks
         array[]    :forks
         array[]    :fork-results
@@ -1832,12 +1884,7 @@ to initialize-l9
     settle-promise/it-method{
       return-if( @promise nothing? )
       if: @failed? then: { @error true } else: { @result false }; @promise .mark
-      if: ( @promise handlers/ object.@ stack.length 0 > ) then: {
-        ~~ Delivery is cleanup of a settled result, not cancelable work.
-        ~~ Even cancellation before dispatch must drain its observers.
-        { _ } l9-root l9-start-task/ as-verb run >notice
-        { .schedule } @promise 1 partial $notice .defer
-      };
+      @promise .notify-async
     }
     then/it-method{ >no >yes $yes $no it .promise .then }
     ~~ L8-style task-level finalizers, distinct from VM control-stack defer.
@@ -2068,6 +2115,15 @@ initialize-l9
 
 ~~ Start a normal callable in its own actor, with explicit captures.
 to start-task l9 l9-start-task
+
+~~ The producer is an ordinary Task. The creating Task owns its lifetime;
+~~ the producer points to its generator; the reverse link is a weak ID.
+to start-generator
+  >code make.generator >generator
+  { >generator >code $generator $code run } $generator $code 2 partial start-task >producer
+  $producer .id $generator producer-id/ object.!
+  $generator $producer generator/ object.!
+  $generator
 
 ~~ Capture the actual native result vector in declaration order, without
 ~~ converting a returned Outcome into an ordinary nested value.
