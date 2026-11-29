@@ -96,3 +96,79 @@ test('bad reference, code or missing import rejected before allocation or mutati
  assert.equal(t.cells.length,length);assert.equal(t.peek().value,123);
  t.pop();balanced(t);
 });
+
+// Early binding refers to code identity, not the current dictionary name.
+// Late binding keeps the lookup until actual execution on the receiver.
+for(const reader of [false,true]) test('bound and symbolic verbs retain distinct binding, reader='+reader,()=>{
+ const source=fresh(reader),target=fresh(!reader);
+ source.evaluate('to q 7. to make-pair /q tag.to-verb 0 partial /q as-verb 0 partial. make-pair');
+ const late=source.pop(),bound=source.pop();
+ source.evaluate('to q 8. to make-new /q tag.to-verb 0 partial. make-new');
+ const newer=source.pop();
+ assert.equal(observe(source,bound).value,7);
+ assert.equal(observe(source,late).value,8);
+ assert.equal(observe(source,newer).value,8);
+ target.evaluate('to q 9. to filler 1 2 3 4 5 6 7 8 9.');
+ const graph=captureGraph(source,[bound,late,newer,bound]);
+ const words=[...target.words];
+ const [early,local,recent,alias]=loadGraph(target,JSON.parse(JSON.stringify(graph)));
+ assert.equal(early.value,alias.value);
+ assert.equal(observe(target,early).value,7);
+ assert.equal(observe(target,local).value,9);
+ assert.equal(observe(target,recent).value,8);
+ assert.deepEqual([...target.words],words);
+ target.evaluate('to q 10.');
+ assert.equal(observe(target,early).value,7);
+ assert.equal(observe(target,local).value,10);
+ assert.equal(observe(target,recent).value,8);
+ const third=fresh();
+ third.evaluate('to q 11.');
+ const [a,b,c]=loadGraph(third,JSON.parse(JSON.stringify(captureGraph(target,[early,local,recent]))));
+ assert.deepEqual([a,b,c].map(x=>observe(third,x).value),[7,11,8]);
+ [source,target,third].forEach(balanced);
+ console.log('bound old=7; bound new=8; symbolic receiver=9 then 10 then 11');
+});
+test('direct compiled calls retain transitive bound definitions, without replacing dictionary',()=>{
+ const s=fresh(),t=fresh();
+ s.evaluate('to q 7. to r q 2 +. to maker { r q + }. maker');
+ const root=s.pop();
+ s.evaluate('to q 100. to r 200.');
+ t.evaluate('to q 9. to r 90.');
+ const [block]=loadGraph(t,JSON.parse(JSON.stringify(captureGraph(s,[root]))));
+ assert.equal(observe(t,block).value,16);
+ t.invoke('q');assert.equal(t.pop().value,9);
+ t.invoke('r');assert.equal(t.pop().value,90);
+ balanced(s);balanced(t);
+});
+test('symbolic reference may be linked after loading; bound primitive uses receiver import',()=>{
+ const s=fresh(),t=fresh();
+ s.evaluate('to q 7. to maker /q as-verb 0 partial /dup tag.to-verb 5 1 partial. maker');
+ const dup=s.pop(),late=s.pop();
+ const [l,d]=loadGraph(t,JSON.parse(JSON.stringify(captureGraph(s,[late,dup]))));
+ t.evaluate('to q 42.');
+ assert.equal(observe(t,l).value,42);
+ run(t,d);assert.deepEqual([t.pop().value,t.pop().value],[5,5]);
+ balanced(s);balanced(t);
+});
+test('legacy v0 reads unchanged, malformed verb references reject without mutation',()=>{
+ const s=fresh(),t=fresh();
+ const graph=captureGraph(s,pair(s));
+ graph.format='inox.experimental.captured-graph.v0';
+ const [r,i]=loadGraph(t,JSON.parse(JSON.stringify(graph)));
+ run(t,i);assert.equal(observe(t,r).value,8);
+ s.evaluate('to q 7. to maker /q tag.to-verb 0 partial /q as-verb 0 partial. maker');
+ const late=s.pop(),early=s.pop(),g=captureGraph(s,[early,late]);
+ const before=t.cells.length;
+ for(const damage of [
+  x=>{x.format='inox.experimental.captured-graph.v0';},
+  x=>{x.nodes.find(n=>n.kind==='code').instructions[0].cell.ref=9999;},
+  x=>{const c=x.nodes.flatMap(n=>n.instructions||[]).find(c=>c.cell?.binding==='symbolic');c.cell.ref=0;},
+  x=>{const c=x.nodes.flatMap(n=>n.instructions||[]).find(c=>c.cell?.binding==='symbolic');c.cell.name='';},
+  x=>{x.nodes.find(n=>n.kind==='code').instructions[0]={name:'q',type:'verb',binding:'symbolic'};}
+ ]){
+  const bad=JSON.parse(JSON.stringify(g));damage(bad);
+  assert.throws(()=>loadGraph(t,bad),/Inox graph/);
+  assert.equal(t.cells.length,before);
+ }
+ balanced(s);balanced(t);
+});

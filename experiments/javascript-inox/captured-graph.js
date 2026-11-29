@@ -1,8 +1,9 @@
 // GPT-6.2 under Jean Hugues Noël Robert's direction, #41, 2026-11-29.
 // Bounded JavascriptInox graph experiment, not XNX or a snapshot ABI.
-// Only straight-line blocks, explicitly supported primitives, scalar Cells
-// and boxes. Graph IDs are local to the document, not source VM addresses.
-export const FORMAT = 'inox.experimental.captured-graph.v0';
+// Straight-line code, bound and symbolic verbs, explicit primitives,
+// scalar Cells and boxes. Graph IDs are local, not source VM addresses.
+const LEGACY_FORMAT = 'inox.experimental.captured-graph.v0';
+export const FORMAT = 'inox.experimental.captured-graph.v1';
 const primitives = new Set(['dup', 'drop', 'swap', '+', '*', 'at', 'at!', 'run', 'block.return']);
 const scalar = v => v === null || typeof v === 'string' || typeof v === 'boolean' ||
   (typeof v === 'number' && Number.isFinite(v) && !Object.is(v, -0));
@@ -37,9 +38,12 @@ export function captureGraph(vm, roots) {
       requireThat(value && typeof value === 'object' && value.cell, 'invalid box');
       return {name, type, ref: reference('box', value, boxes, n => { n.cell = cell(value.cell); })};
     }
-    if (type === 'block') {
+    // A null verb address is deliberately late-bound in the receiving VM.
+    // Never resolve it during export or import.
+    if (type === 'verb' && value === null) return {name, type, binding:'symbolic'};
+    if (type === 'block' || type === 'verb') {
       requireThat(Number.isSafeInteger(value) && value >= 0 && value < vm.cells.length,
-        'invalid block entry');
+        'invalid code entry');
       return {name, type, ref: reference('code', value, code, n => {
         n.instructions = [];
         for (let ip = value; ip < vm.cells.length; ip++) {
@@ -57,7 +61,8 @@ export function captureGraph(vm, roots) {
             if (c.name === 'block.return') return;
           } else if (c.type === 'runtime-literal') {
             n.instructions.push({name:c.name, type:c.type, cell:cell(c.value)});
-          } else if (c.type === 'literal' && scalar(c.value)) {
+          } else if (c.type === 'verb' && c.value !== null ||
+                     c.type === 'literal' && scalar(c.value)) {
             n.instructions.push(cell(c));
           } else throw Error('Inox graph: unsupported instruction ' + c.type);
         }
@@ -71,7 +76,8 @@ export function captureGraph(vm, roots) {
 }
 export function loadGraph(vm, graph) {
   idle(vm);
-  requireThat(graph?.format === FORMAT && Array.isArray(graph.roots) &&
+  const extended = graph?.format === FORMAT;
+  requireThat((extended || graph?.format === LEGACY_FORMAT) && Array.isArray(graph.roots) &&
     graph.roots.length > 0 && Array.isArray(graph.nodes), 'invalid graph');
   const {nodes, roots} = graph;
   // Validate every node and resolve imports before touching the destination.
@@ -79,7 +85,10 @@ export function loadGraph(vm, graph) {
     requireThat(named(c), 'invalid Cell name');
     if (c.type === 'literal') requireThat(scalar(c.value), 'invalid scalar');
     else if (c.type === 'void') requireThat(c.value === null, 'invalid void');
-    else if (c.type === 'box' || c.type === 'block') {
+    else if (extended && c.type === 'verb' && c.binding === 'symbolic') {
+      requireThat(c.name.length > 0 && !('ref' in c), 'invalid symbolic verb');
+    } else if (c.type === 'box' || c.type === 'block' || extended && c.type === 'verb') {
+      if (c.type === 'verb') requireThat(!('binding' in c), 'invalid bound verb');
       requireThat(Number.isSafeInteger(c.ref) && c.ref >= 0 &&
         nodes[c.ref]?.kind === (c.type === 'box' ? 'box' : 'code'), 'invalid reference');
     } else throw Error('Inox graph: unsupported Cell ' + c.type);
@@ -100,6 +109,10 @@ export function loadGraph(vm, graph) {
         if (c.type === 'primitive') imports.set(c.name, primitive(vm, c.name));
         else if (c.type === 'runtime-literal') checkCell(c.cell);
         else if (c.type === 'literal') checkCell(c);
+        else if (extended && c.type === 'verb') {
+          requireThat(c.binding !== 'symbolic', 'symbolic verb is a value, not an instruction');
+          checkCell(c);
+        }
         else requireThat(c.type === 'return', 'unsupported instruction ' + c.type);
       }
     } else throw Error('Inox graph: unsupported node ' + n.kind);
@@ -115,7 +128,8 @@ export function loadGraph(vm, graph) {
   });
   const decode = c => ({
     name:c.name, type:c.type,
-    value:c.type === 'box' || c.type === 'block' ? identities[c.ref] : c.value
+    value:c.type === 'verb' && c.binding === 'symbolic' ? null :
+      ['box','block','verb'].includes(c.type) ? identities[c.ref] : c.value
   });
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
