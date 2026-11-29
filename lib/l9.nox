@@ -1556,6 +1556,99 @@ to initialize-l9
     }
   }
 
+  ~~ #42: broadcast typed events to independent Tasks. Private bounded
+  ~~ mailboxes preserve FIFO; the registry link is non-owning.
+  pubsub-subscription/class{
+    maker{ >class >owner >mailbox $class make{ $owner :owner-id $mailbox :mailbox } }
+    mailbox/getter
+    subscriber-task/it-method{ ( @owner-id 1 - ) l9-task-registry array.get }
+    live?/it-method{
+      it .subscriber-task >owner
+      if: $owner something? then: {
+        if: $owner .canceled? then: { false } else: { $owner .done? not };
+      } else: { false };
+    }
+  }
+  pubsub/class{
+    maker{ >class >capacity
+      if: ( $capacity 0 < ) then: { /invalid-capacity raise };
+      $class make{ $capacity :capacity queue[] :subscribers _ :latest false :closed? }
+    }
+    latest/getter
+    closed?/getter
+    prune/it-method{
+      @subscribers queue.length >count
+      0 >idx
+      while: { $idx $count < } do: {
+        $idx ++ >idx!
+        @subscribers queue.pull >sub
+        if: $sub .live? then: { @subscribers $sub queue.enqueue };
+      };
+    }
+    subscriber-count/it-method{ it .prune @subscribers queue.length }
+    detach/it-method{ >sub
+      @subscribers $sub l9-withdraw/ as-verb run
+      $sub .mailbox .close drop
+    }
+    subscribe/it-method{ >callback
+      if: @closed? then: { /closed raise };
+      @capacity make.message-queue/ as-verb run >mailbox
+      if: @latest something? then: { @latest $mailbox .try-put drop };
+      { >callback >mailbox
+        while: { $mailbox .closed? not } do: {
+          data-depth >base
+          $mailbox .get $callback .run
+          while: { data-depth $base > } do: { drop };
+        };
+      } $callback $mailbox 2 partial l9 l9-start-task >child
+      $mailbox $child .id make.pubsub-subscription/ as-verb run >sub
+      @subscribers $sub queue.enqueue
+      { .detach } it $sub 2 partial $child .defer
+      $child
+    }
+    publish/it-method{ >event
+      if: @closed? then: { /closed raise };
+      if: ( $event class-of /outcome not= ) then: { /pubsub-requires-outcome raise };
+      it .prune
+      @subscribers queue.length >count
+      false >full?
+      ~~ Private mailbox operations execute no user callbacks. Check every
+      ~~ mailbox before committing the event to any of them.
+      0 >idx
+      while: { $idx $count < } do: {
+        $idx ++ >idx!
+        @subscribers queue.pull >sub
+        if: $sub .mailbox .full? then: { true >full?! };
+        @subscribers $sub queue.enqueue
+      };
+      if: $full? then: { /pubsub-full raise };
+      $event @latest!
+      0 >idx!
+      while: { $idx $count < } do: {
+        $idx ++ >idx!
+        @subscribers queue.pull >sub
+        $event $sub .mailbox .try-put drop
+        @subscribers $sub queue.enqueue
+      };
+      it
+    }
+    emit/it-method{ >value $value parole-input/ as-verb run it .publish }
+    close/it-method{
+      if: @closed? not then: {
+        true @closed?!
+        while: { @subscribers queue.length 0 > } do: {
+          @subscribers queue.pull >sub
+          $sub .mailbox .close drop
+          $sub .subscriber-task >owner
+          if: $owner something? then: {
+            if: ( $owner not= l9 ) then: { $owner .cancel };
+          };
+        };
+      };
+      it
+    }
+  }
+
   ~~ 2026-11-29, Inox #42. One independent token per suspension.
   ~~ Observers own the token, never the Task or actor. The token resolves
   ~~ the monotonic task ID only while active; stale completion is inert.

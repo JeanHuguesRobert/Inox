@@ -42,6 +42,7 @@
     "test:l9-parole": "node scripts/test-l9-parole.js",
     "test:l9-parole-template": "node scripts/test-l9-parole-template.js",
     "test:l9-native-parole": "node scripts/test-l9-native-parole.js",
+    "test:l9-pubsub": "node scripts/test-l9-pubsub.js",
     "test:l9-parole-fork": "node scripts/test-l9-parole-fork.js",
     "test:l9-parole-pipe": "node scripts/test-l9-parole-pipe.js",
     "test:l9-combinator": "node scripts/test-l9-combinator.js",
