@@ -615,8 +615,8 @@ export class VM {
       capturedBlock(vm,target,[value],'attach');
     });
     const partial=(vm,targetOnTop)=>{
-      // Validate before consuming data or allocating code. This bounded profile
-      // supports block targets; historical non-block runnable behavior needs FBF.
+      // Validate before consuming data or allocating code. Portable runnable
+      // targets are blocks, verb handles and tags, not raw physical IPs.
       const at=offset=>vm.cells[vm.data[vm.DSP-1-offset]];
       const count=at(targetOnTop?1:0);
       if(!count||count.type!=='literal'||!Number.isSafeInteger(count.value)||count.value<0)
@@ -624,7 +624,7 @@ export class VM {
       const n=count.value;
       if(n>vm.DSP-2)throw Error('insufficient capture arguments');
       const target=at(targetOnTop?0:n+1);
-      if(target.type!=='block')throw Error('expected block target');
+      if(!['block','verb','tag'].includes(target.type))throw Error('expected runnable target');
       if(targetOnTop)vm.pop();
       vm.pop();
       const values=[];
@@ -694,7 +694,7 @@ export class VM {
     // JavaScript class hierarchy or a premature method cache.
     const receiverClass=cell=>{
       if(cell.type==='object')return cell.value.klass;
-      if(['tag','verb','void','block'].includes(cell.type))return cell.type;
+      if(['tag','verb','void','block','box'].includes(cell.type))return cell.type;
       if(cell.type==='literal'){
         if(typeof cell.value==='number')return Number.isInteger(cell.value)?'integer':'float';
         if(typeof cell.value==='string')return 'text';
@@ -705,8 +705,24 @@ export class VM {
     };
     p('type-of',vm=>{
       const cell=vm.pop(),klass=receiverClass(cell);
-      const name=cell.type==='object'||klass==='text'||klass==='block'?'reference':klass;
+      const name=cell.type==='object'||klass==='text'||klass==='block'||klass==='box'?'reference':klass;
       vm.push({name:'type',type:'tag',value:name});
+    });
+    // A box owns one mutable Cell; copied handles share its identity.
+    p('box',vm=>{
+      const cell=vm.pop();
+      vm.push({name:cell.name,type:'box',value:{cell:{...cell}}});
+    });
+    p('a-box?',vm=>pushValue(vm,vm.pop().type==='box'));
+    const boxPayload=cell=>{
+      if(cell.type!=='box')throw Error('expected box');
+      return cell.value;
+    };
+    p('at',vm=>vm.push(boxPayload(vm.pop()).cell));
+    p('at!',vm=>{
+      const payload=boxPayload(vm.peek());
+      if(vm.DSP<2)throw Error('insufficient box arguments');
+      vm.pop();payload.cell={...vm.pop()};
     });
     p('block.run',vm=>runBlock(vm,vm.pop()));
     p('control-depth',vm=>pushValue(vm,vm.CSP));

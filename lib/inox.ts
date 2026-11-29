@@ -5842,12 +5842,14 @@ function clear_unshared_area( area : Area ){
   // To keep the "destructor" logic, some flag would have to be set
   // to mark the area as being an area that needs that logic.
 
+  // A box's class is in the area header, not its payload Cell type.
+  if( area_tag( area ) == tag_box ){
+    box_free( area );
+    return;
+  }
   const class_tag = type_of( area );
 
   switch( class_tag ){
-    case tag_box :
-      box_free( area );
-      break;
     case tag_text:
       text_free( area );
       break;
@@ -17444,10 +17446,9 @@ function set_box( box_cell : Cell, value_cell : Cell ){
 
 
 function box_free( box_cell : Area ){
-  const value_cell = value_of( box_cell );
-  clear( value_cell );
-  area_free( value_cell );
+  // A box area contains the payload Cell itself.
   clear( box_cell );
+  area_free( box_cell );
 }
 
 
@@ -17488,8 +17489,12 @@ function primitive_at(){
       range_set_binding( value_cell, value_of( TOS ) );
       reset( TOS );
       move_cell( the_tmp_cell, TOS );
+    }else if( area_tag( value_cell ) == tag_box && !area_is_shared( value_cell ) ){
+      // Transfer the payload before releasing its last owning reference.
+      reset( box_cell );
+      move_cell( value_cell, box_cell );
+      area_free( value_cell );
     }else{
-      // ToDo: should lock/unlock?
       clear( box_cell );
       copy_cell( value_cell, TOS );
     }
@@ -17513,12 +17518,19 @@ const tag_at_bang = tag( "@!" );
 
 function primitive_at_set(){
   const box_cell = TOS;
-  check_de&&mand_cell_type( box_cell, tag_box );
+  check_de&&mand_reference( box_cell );
   const value_cell = value_of( box_cell );
   if( value_cell == 0 ){
-    // The box is empty, ignore
     raw_drop();
-  } else {
+  }else if( area_tag( value_cell ) == tag_box ){
+    // ( value box -- ): transfer the new payload then release the handle.
+    check_de&&mand( TOS - ONE > ACTOR_data_stack );
+    move_cell( TOS - ONE, value_cell );
+    drop();
+    pop();
+  }else{
+    // Preserve the historical non-box path pending a bound-range audit.
+    check_de&&mand_cell_type( box_cell, tag_box );
     clear( value_cell );
     move_cell( TOS + ONE, value_cell );
     reset( TOS );
@@ -18839,8 +18851,9 @@ function run(){
             n = unpack_name( i );
             // ToDo: should avoid pack() here, ie push a verb onto csp
             init_cell( CSP, IP + ONE, pack( type_ip, n ) );
-            // IP = definition_of( n );
+            // #41: match the checked loop's late-binding semantics.
             IP = value_of( IP );
+            if( IP == 0 )IP = definition_of( n );
           // If literal
           }else{
             // fast_tos += ONE;
@@ -20107,8 +20120,12 @@ function primitive_partial(){
     ii += 1;
   }
 
-  // Add a call to primitive run
-  set( block_area + ii * ONE, type_primitive, tag_run, 0 );
+  // GPT-6.2 under the Principal's direction, #41, 2026-11-29.
+  // Verb and primitive Cells already execute as threaded instructions.
+  const target_type = type_of( block_area + ( ii - 1 ) * ONE );
+  if( target_type != type_verb && target_type != type_primitive ){
+    set( block_area + ii * ONE, type_primitive, tag_run, 0 );
+  }
 
   // Push the resulting block object
   set( push(), type_reference, tag_block, block_area );
@@ -20142,8 +20159,12 @@ function primitive_block_partial(){
   move_cell( top, block_area + ii * ONE );
   ii += 1;
 
-  // Add a primitive run to the new block
-  set( block_area + ii * ONE, type_primitive, tag_run, 0 );
+  // GPT-6.2 under the Principal's direction, #41, 2026-11-29.
+  // Verb and primitive Cells already execute as threaded instructions.
+  const target_type = type_of( block_area + ( ii - 1 ) * ONE );
+  if( target_type != type_verb && target_type != type_primitive ){
+    set( block_area + ii * ONE, type_primitive, tag_run, 0 );
+  }
 
   // Push the resulting block object
   set( push(), type_reference, tag_block, block_area );
