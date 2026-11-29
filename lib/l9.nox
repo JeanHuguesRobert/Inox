@@ -1286,169 +1286,107 @@ to initialize-l9
     }
   }
 
-  ~~ 2026-11-24: GPT-6 under JHR, #42; port of corrected L8 semaphore.
-  ~~ Each acquisition has its own promise. Reserve resource before callback.
-  semaphore/class{
-    maker{ >class >count
-      $class make{
-        $count  :count
-        queue[] :waiters
-        false   :closed?
-      }
-    }
-    count/attribute
+  ~~ #42: native synchronization. Reserve a permit before waking a waiter;
+  ~~ return it if the waiter unwinds before acquisition returns. Once the
+  ~~ acquisition returns, its caller owns release (normally via finally).
+  sync-gate/class{
     closed?/getter
-    promise/it-method{
-      make.promise/ as-verb run >pending
-      if: @closed? then: { /closed $pending .reject } else: {
-        if: ( @count > 0 ) then: {
-          @count -- @count!
-          it $pending .resolve
-        } else: { @waiters $pending queue.enqueue };
+    clear-owner/it-method{ }
+    acquire/it-method{
+      if: @closed? then: { /closed raise };
+      if: it .try-acquire then: { it } else: {
+        l9 .id false make.task-wait/ as-verb run >token
+        false >delivered?
+        @waiters $token queue.enqueue
+        try: {
+          $token l9 .wait-on drop
+          if: @closed? then: { /closed raise };
+          true >delivered?! it
+        } finally: {
+          @waiters $token l9-withdraw/ as-verb run
+          if: $delivered? then: { } else: {
+            if: $token .settled? then: {
+              if: $token .failed? then: { } else: { it .release drop };
+            };
+          };
+        };
       };
-      $pending
     }
-    then/it-method{ >on-reject >on-resolve
-      $on-resolve $on-reject it .promise .then
+    next-waiter/it-method{ false @waiters l9-take-pending/ as-verb run }
+    signal/it-method{ it .release }
+    close/it-method{
+      if: @closed? not then: {
+        true @closed?! it .clear-owner
+        while: { @waiters queue.length 0 > } do: { /closed @waiters queue.pull .reject };
+      };
+      it
+    }
+  }
+  semaphore/class{
+    sync-gate/superclass
+    maker{ >class >count $class make{ $count :count queue[] :waiters false :closed? } }
+    count/attribute
+    try-acquire/it-method{
+      if: @closed? then: { /closed raise };
+      if: ( @count > 0 ) then: { @count -- @count! true } else: { false };
     }
     release/it-method{
       if: @closed? not then: {
         @count ++ @count!
         if: ( @count > 0 ) then: {
-          if: ( @waiters queue.length > 0 ) then: {
-            @waiters queue.pull >pending
-            @count -- @count!
-            it $pending .resolve
-          };
+          it .next-waiter >pending
+          if: $pending something? then: { @count -- @count! it $pending .resolve };
         };
       };
       it
     }
-    signal/it-method{ it .release }
-    close/it-method{
-      if: @closed? not then: {
-        true @closed?!
-        @waiters >pending-list
-        queue[] @waiters!
-        while: { $pending-list queue.length 0 > } do: {
-          /closed $pending-list queue.pull .reject
-        };
-      };
-      it
-    }
-  }
-
-  ~~ 2026-11-24: GPT-6 under JHR, #42. L8 mutex, corrected d2145cb.
-  ~~ Store non-owning task IDs, not task references. Queue entries pair
-  ~~ an owner ID with a promise; transfer ownership before settlement.
-  mutex-waiter/class{
-    maker{ >class >pending >owner
-      $class make{ $owner :owner-id $pending :promise }
-    }
-    owner-id/getter
-    promise/getter
   }
   mutex/class{
-    maker{ >class >entered
-      $class make{
-        $entered :entered?
-        0        :owner-id
-        false    :closed?
-        queue[]  :waiters
-      }
-    }
+    sync-gate/superclass
+    maker{ >class >entered $class make{ $entered :entered? 0 :owner-id false :closed? queue[] :waiters } }
     entered?/getter
     owner-id/getter
-    closed?/getter
-    ~~ Acquisition hooks establish state before synchronous settlement.
-    grant/it-method{ >pending >requester
-      true @entered?!
-      $requester @owner-id!
-      it $pending .resolve
-    }
-    reacquire/it-method{ >pending /mutex-already-entered $pending .reject }
+    grant/it-method{ >requester true @entered?! $requester @owner-id! }
+    reacquire/it-method{ /mutex-already-entered raise }
     release-ready?/it-method{ true }
     clear-owner/it-method{ false @entered?! 0 @owner-id! }
-    promise/it-method{
-      make.promise/ as-verb run >pending
-      l9 .id >requester
-      if: @closed? then: { /closed $pending .reject } else: {
-        if: @entered? then: {
-          if: ( @owner-id $requester = ) then: {
-            $pending it .reacquire
-          } else: {
-            $requester $pending make.mutex-waiter/ as-verb run >waiter
-            @waiters $waiter queue.enqueue
-          };
-        } else: {
-          $requester $pending it .grant
-        };
-      };
-      $pending
-    }
-    then/it-method{ >on-reject >on-resolve
-      $on-resolve $on-reject it .promise .then
+    try-acquire/it-method{
+      if: @closed? then: { /closed raise };
+      if: @entered? then: {
+        if: ( @owner-id l9 .id = ) then: { it .reacquire true } else: { false };
+      } else: { l9 .id it .grant true };
     }
     release/it-method{
-      if: @closed? not then: {
+      if: @closed? then: { } else: {
         if: @entered? then: {
-          if: it .release-ready? then: {
-            if: ( @waiters queue.length > 0 ) then: {
-              @waiters queue.pull >waiter
-              $waiter .owner-id $waiter .promise it .grant
-            } else: {
-              it .clear-owner
-            };
-          };
+        ~~ An initially entered mutex has no owner; its first release opens
+        ~~ the gate. Subsequent ownership is exclusive to the actual task.
+        if: ( @owner-id 0 not= ) then: {
+          if: ( @owner-id l9 .id not= ) then: { /mutex-not-owner raise };
         };
-      };
-      it
-    }
-    signal/it-method{ it .release }
-    close/it-method{
-      if: @closed? not then: {
-        true @closed?!
-        it .clear-owner
-        @waiters >pending-list
-        queue[] @waiters!
-        while: { $pending-list queue.length 0 > } do: {
-          /closed $pending-list queue.pull .promise .reject
+        if: it .release-ready? then: {
+          it .next-waiter >pending
+          if: $pending something? then: {
+            $pending .owner-id it .grant it $pending .resolve
+          } else: { it .clear-owner };
+        };
         };
       };
       it
     }
   }
-
-  ~~ 2026-11-26: #42. Reentrant L8 Lock, sharing Mutex FIFO and close.
   lock/class{
     mutex/superclass
     maker{ >class >depth
       ( $depth > 0 ) >held?
       0 >owner
       if: $held? then: { l9 .id >owner! };
-      $class make{
-        $held?     :entered?
-        $owner     :owner-id
-        false      :closed?
-        queue[]    :waiters
-        $depth     :count
-      }
+      $class make{ $held? :entered? $owner :owner-id false :closed? queue[] :waiters $depth :count }
     }
     count/getter
-    grant/it-method{ >pending >requester
-      1 @count!
-      true @entered?!
-      $requester @owner-id!
-      it $pending .resolve
-    }
-    reacquire/it-method{ >pending
-      @count ++ @count!
-      it $pending .resolve
-    }
-    release-ready?/it-method{
-      if: ( @count > 0 ) then: { @count -- @count! };
-      @count 0 =
-    }
+    grant/it-method{ >requester 1 @count! true @entered?! $requester @owner-id! }
+    reacquire/it-method{ @count ++ @count! }
+    release-ready?/it-method{ @count -- @count! @count 0 = }
     clear-owner/it-method{ 0 @count! false @entered?! 0 @owner-id! }
   }
 
@@ -1696,6 +1634,7 @@ to initialize-l9
     maker{ >class >manual? >owner
       $class make{ $owner :owner-id $manual? :manual? true :active? false :settled? false :failed? _ :value _ :previous }
     }
+    owner-id/getter
     manual?/getter
     settled?/getter
     failed?/getter
