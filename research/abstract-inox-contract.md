@@ -2,9 +2,23 @@
 title: AbstractInox — observable semantic contract
 author: GPT-6.2, under Jean Hugues Noël Robert's direction
 date: 2026-11-29
-status: working contract — evidence-bounded, not complete language specification
-document_role: technical
+status: working-paper — evidence-bounded contract (not a complete language specification)
+document_role: source
 visibility: public
+affiliation: unknown
+license: unknown
+update_policy: UP-DEFAULT-REVIEWED
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/Inox
+  origin_ref: d28fdf578c3934e19c41a0edc54b600aae5edee8
+  origin_date: "2026-11-29"
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
+language: en
+document_kind: technical-contract
 ---
 
 # AbstractInox — observable semantic contract
@@ -31,6 +45,12 @@ All test paths above are under [experiments/javascript-inox](../experiments/java
 JavascriptInox uses JS object Cells, arbitrary JS values and functions receiving vm, one logical append-only Cell array, address-index stacks and explicit local frames. JS object lifetimes are delegated to the host, while logical memory is managed by the runner. The historical engine uses packed Cells and native-style allocation; a C++ implementation can use different layout, dispatch, ownership and optimizations. Physical pointer widths, exact stack-depth counts, tag numbers, host objects, garbage collection, instruction counts and resource ceilings are not universal semantic requirements merely because one engine uses them.
 
 Classify each operation as semantic kernel, portable Inox library, optional native acceleration, or host adapter. Use the smallest implementation justified by actual needs. Libraries may depend on additional profile capabilities; do not force all L9 or browser operations into the minimal bootstrap.
+
+### Foreign libraries and active portability — Principal decision, 2026-11-29
+
+The adopted principle of active portability is that a system must be capable of organizing the replacement of its own dependencies (see [Fractanet, active portability](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/fractanet.md#221-active-portability-and-chosen-interdependence--principal-decision-2026-11-29)).
+
+For FFI, do not design a universal binding system in anticipation of unspecified uses. Given a concrete need, a coding agent can inspect a foreign library, select the appropriate interoperation mechanism for the current Inox materialization, generate the necessary glue, test it and retain the adapter. Prefer direct host values and primitives where available; introduce handles, proxies or marshaling only where required by the actual boundary. Factor recurring mechanisms after observing real adapters. Preserve a portable observable contract where the same capability is required on another materialization, without imposing identical physical representations or dependencies. This is an architectural direction, not a newly implemented FFI, an ABI decision or an additional mandatory kernel feature.
 
 ### Numeric representation and indirection — Principal clarification, 2026-11-29
 
