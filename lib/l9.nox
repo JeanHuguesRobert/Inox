@@ -842,7 +842,7 @@ to initialize-l9
 
   boxon/class{
     maker{ >class
-      $class make{ _ :outcome make.promise/ as-verb run :promise queue[] :observers queue[] :internal-observers false :multiple? }
+      $class make{ _ :outcome make.promise/ as-verb run :promise queue[] :observers queue[] :internal-observers queue[] :outcome-waiters false :multiple? }
     }
     outcome/getter
     promise/getter
@@ -850,9 +850,17 @@ to initialize-l9
     value/it-method{
       if: it .settled? then: { @outcome .value } else: { _ };
     }
+    wait-outcome/it-method{
+      if: it .settled? then: { @outcome } else: {
+        l9 .id false make.task-wait/ as-verb run >token
+        @outcome-waiters $token queue.enqueue
+        try: { $token l9 .wait-on } finally: { @outcome-waiters $token l9-withdraw/ as-verb run };
+      };
+    }
     settle/it-method{ >event
       if: it .settled? not then: {
         $event @outcome!
+        while: { @outcome-waiters queue.length 0 > } do: { $event @outcome-waiters queue.pull .resolve };
         @observers >pending
         queue[] @observers!
         @internal-observers >internal
@@ -921,7 +929,7 @@ to initialize-l9
   moxon/class{
     boxon/superclass
     maker{ >class
-      $class make{ _ :outcome make.promise/ as-verb run :promise queue[] :observers queue[] :internal-observers true :multiple? }
+      $class make{ _ :outcome make.promise/ as-verb run :promise queue[] :observers queue[] :internal-observers queue[] :outcome-waiters true :multiple? }
     }
   }
 
@@ -1022,223 +1030,144 @@ to initialize-l9
     }
   }
 
-  ~~ 2026-11-26: GPT-6.2 under JHR, #42. Parole one-shot step chains.
-  ~~ Each step receives (Outcome, next Boxon); may receives (value, next).
-  ~~ Returning from a step does not advance it; settling next does.
-  parole-job/class{
-    maker{ >class >event >next >success-only? >callback
-      $class make{ $event :event $next :next $success-only? :success-only? $callback :callback }
-    }
-    run/it-method{
-      data-depth >base-depth
-      try: {
-        if: @success-only? then: {
-          if: @event .failed? then: { @event @next .settle drop } else: {
-            @callback .run( @event .value @next )
-          };
-        } else: { @callback .run( @event @next ) };
-      } catch: { >reason $reason @next .reject drop };
-      ~~ Step return values are ignored. Only explicit continuation settles.
-      while: { data-depth $base-depth > } do: { drop };
-    }
-  }
-  parole-driver/class{
-    maker{ >class $class make{ queue[] :ready false :busy? } }
-    enqueue/it-method{ >job
-      @ready $job queue.enqueue
-      if: @busy? not then: {
-        true @busy?!
-        try: {
-          while: { @ready queue.length 0 > } do: {
-            @ready queue.pull .run
-          };
-        } finally: { false @busy?! };
-      };
-    }
-  }
-  parole-step/class{
-    maker{ >class >driver >next >success-only? >callback
-      $class make{ $callback :callback $success-only? :success-only? $next :next $driver :driver }
-    }
-    run/it-method{ >source >event
-      @callback @success-only? @next $event make.parole-job/ as-verb run
-      @driver .enqueue
-    }
-  }
+  ~~ #42: Parole procedures run on ordinary Task continuations. A deferred
+  ~~ invocation uses a Boxon input; the associated Task owns the execution.
   parole/class{
-    maker{ >class
-      make.boxon/ as-verb run >head
-      $class make{
-        $head :head $head :tail
-        make.parole-driver/ as-verb run :driver
-        false :deferred? false :started?
-      }
-    }
-    from/it-method{ true @deferred?! it }
-    append/it-method{ >success-only? >callback
-      @tail >source
-      make.boxon/ as-verb run >next
-      $next @tail!
-      $callback $success-only? $next @driver make.parole-step/ as-verb run
-      $source .observe drop
-      if: @started? not then: {
-        true @started?!
-        if: @deferred? not then: { @head .complete drop };
-      };
-      it
-    }
-    will/it-method{ >callback $callback false it .append }
-    may/it-method{ >callback $callback true it .append }
-    fill/it-method{ >event $event @head .settle drop it }
-    settle/it-method{ >event $event it .fill }
-    resolve/it-method{ >value $value @head .resolve drop it }
-    reject/it-method{ >reason $reason @head .reject drop it }
-    complete/it-method{ @head .complete drop it }
-    settled?/it-method{ @tail .settled? }
-    outcome/it-method{ @tail .outcome }
-    value/it-method{ @tail .value }
-    promise/it-method{ @tail .promise }
-    tail-box/it-method{ @tail }
-    on/it-method{ >callback $callback @tail .on drop it }
-    then/it-method{ >on-reject >on-resolve $on-resolve $on-reject @tail .then }
+    boxon/superclass
+    maker{ >class $class make{ _ :outcome make.promise/ as-verb run :promise queue[] :observers queue[] :internal-observers queue[] :outcome-waiters false :multiple? _ :task } }
+    task/getter
+    fill/it-method{ >event $event it .settle }
   }
-
-  ~~ 2026-11-26: GPT-6.2 under JHR, #42.
-  ~~ Reusable step description, separate from each one-shot execution.
-  ~~ Unlike L8's callable head, each invocation has its own explicit handle.
   parole-step-spec/class{
-    maker{ >class >success-only? >callback
-      $class make{ $callback :callback $success-only? :success-only? }
+    maker{ >class >native? >success-only? >callback
+      $class make{ $callback :callback $success-only? :success-only? $native? :native? }
     }
     callback/getter
     success-only?/getter
-  }
-  ~~ 2026-11-27: #42. Fork group is a step, not an actor scheduler.
-  ~~ Join preserves every typed Outcome in declaration order.
-  parole-join-observer/class{
-    maker{ >class >next $class make{ $next :next } }
-    run/it-method{ >source >event
-      $event .value >boxes
-      array[] >outcomes 0 >idx
-      while: { $idx $boxes array.length < } do: {
-        $outcomes $idx $boxes array.get .outcome array.push
-        $idx ++ >idx!
-      };
-      $outcomes @next .resolve drop
+    native?/getter
+    ~~ Execute an ordinary function in the current actor. Preserve the
+    ~~ result vector (including zero values and explicit typed Outcomes).
+    apply/it-method{ >event
+      if: ( @success-only? ) then: {
+        if: $event .failed? then: { $event } else: { $event .value it .apply-input };
+      } else: { $event it .apply-input };
     }
+    apply-input/it-method{ >input
+      data-depth >base
+      try: {
+        if: @native? then: {
+          $input @callback .run
+          $base parole-result/ as-verb run
+        } else: {
+          make.boxon/ as-verb run >next
+          $input $next @callback .run
+          while: { data-depth $base > } do: { drop };
+          $next .wait-outcome
+        };
+      } catch: { >reason
+        while: { data-depth $base > } do: { drop };
+        if: l9 .canceled? then: { $reason raise };
+        true $reason array[] make.outcome/ as-verb run
+      };
+    }
+    snapshot-with/it-method{ drop it }
   }
+  ~~ Join branches in declaration order after scheduling all of them.
   parole-fork-group/class{
     maker{ >class >branches
       $class make{ $branches outcome-copy-values :branches }
     }
-    run/it-method{ >next >event
-      array[] >runs array[] >tails 0 >idx
+    snapshot-with/it-method{ >path
+      array[] >branches
+      @branches .each{ >branch $branches $path $branch .snapshot-with array.push }
+      $branches make.parole-fork-group/ as-verb run
+    }
+    ~~ The native path starts every branch in its own Task, then joins the
+    ~~ outcomes in declaration order. A branch may wait in any ordinary verb.
+    apply/it-method{ >event
+      array[] >runs array[] >outcomes 0 >idx
       while: { $idx @branches array.length < } do: {
-        $idx @branches array.get .instantiate >execution
-        $runs $execution array.push
-        $tails $execution .tail-box array.push
+        $event $idx @branches array.get .start-event >child
+        $runs $child array.push
         $idx ++ >idx!
       };
-      ~~ Subscribe before starting any branch, including synchronous branches.
-      $tails boxon-all/ as-verb run >joined
-      $next make.parole-join-observer/ as-verb run $joined .observe drop
       0 >idx!
       while: { $idx $runs array.length < } do: {
-        $event $idx $runs array.get .fill drop
+        try: { $idx $runs array.get l9 .wait } catch: { >reason
+          if: l9 .canceled? then: { $reason raise };
+          true $reason array[] make.outcome/ as-verb run
+        }; >result
+        $outcomes $result array.push
         $idx ++ >idx!
       };
+      $outcomes parole-input/ as-verb run
     }
   }
 
   parole-template/class{
     maker{ >class $class make{ array[] :steps } }
     append/it-method{ >success-only? >callback
-      @steps $callback $success-only? make.parole-step-spec/ as-verb run array.push
+      @steps $callback $success-only? false make.parole-step-spec/ as-verb run array.push
       it
     }
     will/it-method{ >callback $callback false it .append }
     may/it-method{ >callback $callback true it .append }
+    map/it-method{ >callback @steps $callback true true make.parole-step-spec/ as-verb run array.push it }
+    handle/it-method{ >callback @steps $callback false true make.parole-step-spec/ as-verb run array.push it }
+    snapshot/it-method{ array[] it .snapshot-with }
+    snapshot-with/it-method{ >path
+      it >self
+      $path .each{ >ancestor if: ( $ancestor $self same? ) then: { /cyclic-parole-template raise }; }
+      $path $self array.push
+      try: {
+        make.parole-template/ as-verb run >copy
+        array[] >steps
+        @steps .each{ >step $steps $path $step .snapshot-with array.push }
+        $steps $copy steps/ object.!
+        $copy
+      } finally: { $path array.pop drop };
+    }
+    run/it-method{ >event $event it .snapshot .execute }
+    execute/it-method{ >event
+      0 >idx
+      while: { $idx @steps array.length < } do: {
+        $event $idx @steps array.get .apply >event!
+        $idx ++ >idx!
+      };
+      $event
+    }
+    call/it-method{ >value $value parole-input/ as-verb run it .run }
+    start-event/it-method{ >event
+      { .execute } it .snapshot $event 2 partial l9 l9-start-task
+    }
+    start/it-method{ >value $value parole-input/ as-verb run it .start-event }
     fork-join/it-method{ >branches
-      $branches make.parole-fork-group/ as-verb run it .will
+      @steps $branches make.parole-fork-group/ as-verb run array.push it
     }
     pipe/it-method{ it make.parole-pipe/ as-verb run }
     instantiate/it-method{
-      make.parole/ as-verb run .from >execution
-      0 >idx
-      @steps array.length >count
-      while: { $idx $count < } do: {
-        $idx @steps array.get >step
-        $step .callback $step .success-only? $execution .append drop
-        $idx ++ >idx!
-      };
-      $execution
-    }
-    invoke/it-method{ >event
-      it .instantiate >execution
-      $event $execution .fill
-    }
-    submit/it-method{ >value
-      it .instantiate >execution
-      $value $execution .resolve
+      make.parole/ as-verb run >input
+      { >template >input $input .wait-outcome $template .execute } it .snapshot $input 2 partial l9 l9-start-task
+      $input task/ object.!
+      $input
     }
   }
 
-  ~~ 2026-11-27: #42. Serial FIFO input to independent Parole executions.
-  parole-pipe-entry/class{
-    maker{ >class >result >execution >event
-      $class make{ $event :event $execution :execution $result :result }
-    }
-    event/getter
-    execution/getter
-    result/getter
-  }
-  parole-pipe-completion/class{
-    maker{ >class >result >pipe
-      $class make{ $pipe :pipe $result :result }
-    }
-    run/it-method{ >source >event
-      $event @result @pipe .finish
-    }
-  }
+  ~~ Serial FIFO procedure execution via native Mutex, not a second driver.
   parole-pipe/class{
     maker{ >class >template
-      $class make{ $template :template queue[] :pending false :active? false :draining? }
+      $class make{ $template :template false make.mutex/ as-verb run :gate }
     }
-    active?/getter
-    pending-count/it-method{ @pending queue.length }
-    invoke/it-method{ >event
-      make.boxon/ as-verb run >result
-      $event @template .instantiate $result make.parole-pipe-entry/ as-verb run >entry
-      @pending $entry queue.enqueue
-      it .drain
-      $result
+    active?/it-method{ @gate .entered? }
+    pending-count/it-method{ @gate waiters/ object.@ queue.length }
+    run/it-method{ >template >event
+      @gate .acquire drop
+      try: { $event $template .execute } finally: { @gate .release drop };
     }
-    submit/it-method{ >value
-      array[] >values $values $value array.push
-      false _ $values make.outcome/ as-verb run it .invoke
+    start-event/it-method{ >event
+      { .run } it @template .snapshot $event 3 partial l9 l9-start-task
     }
-    finish/it-method{ >result >event
-      ~~ Keep ownership during user notification, including reentrant submit.
-      try: { $event $result .settle drop } finally: {
-        false @active?!
-        it .drain
-      };
-    }
-    drain/it-method{
-      if: @draining? not then: {
-        true @draining?!
-        try: {
-          while: { if: @active? then: { false } else: { @pending queue.length 0 > }; } do: {
-            @pending queue.pull >entry
-            true @active?!
-            $entry .execution >execution
-            it $entry .result make.parole-pipe-completion/ as-verb run
-            $execution .tail-box .observe drop
-            $entry .event $execution .fill drop
-          };
-        } finally: { false @draining?! };
-      };
-    }
+    start/it-method{ >value $value parole-input/ as-verb run it .start-event }
   }
 
   ~~ 2026-11-24: GPT-6 under Jean Hugues Noel Robert, Inox #42.
@@ -2047,21 +1976,48 @@ initialize-l9
 ~~ Start a normal callable in its own actor, with explicit captures.
 to start-task l9 l9-start-task
 
+~~ Capture the actual native result vector in declaration order, without
+~~ converting a returned Outcome into an ordinary nested value.
+to parole-input
+  >value array[] >values $values $value array.push
+  false _ $values make.outcome
+
+to parole-result
+  >base data-depth $base - >count
+  if: ( $count 1 = ) then: {
+    >value
+    if: ( $value class-of /outcome = ) then: { $value } else: { $value parole-input };
+  } else: {
+    array[] >values
+    0 >idx
+    while: { $idx $count < } do: { $values _ array.push $idx ++ >idx! };
+    while: { $idx 0 > } do: { $idx -- >idx! >value $values $idx $value array.put };
+    false _ $values make.outcome
+  };
+
 ~~ Core Inox adapters: explicit operations instead of JavaScript callable objects.
 to boxon?
   class-of >kind
-  $kind /boxon = $kind /moxon = or
+  $kind /boxon = $kind /moxon = or $kind /parole = or
 
 to boxon-cast
   >source make.boxon >target
   if: $source boxon? then: {
     $target make.boxon-forwarder $source .observe drop
   } else: {
-    if: ( $source class-of /promise = ) then: {
-      $target false make.boxon-promise-adapter
+    if: ( $source class-of /task = ) then: {
+      { >target >value
+        if: ( $value class-of /outcome = ) then: { $value $target .settle drop } else: { $value $target .resolve drop }; _
+      } $target 1 partial
       $target true make.boxon-promise-adapter
       $source .then drop
-    } else: { $source $target .resolve drop };
+    } else: {
+      if: ( $source class-of /promise = ) then: {
+        $target false make.boxon-promise-adapter
+        $target true make.boxon-promise-adapter
+        $source .then drop
+      } else: { $source $target .resolve drop };
+    };
   };
   $target
 
@@ -2144,9 +2100,7 @@ to combinator-source
     if: ( $source class-of /outcome = ) then: {
       $source $failure .settle drop $failure
     } else: {
-      if: ( $source class-of /parole = ) then: { $source .tail-box } else: {
-        $source boxon-normalize
-      };
+      $source boxon-normalize
     };
   } catch: { >reason $reason $failure .reject drop $failure };
 
@@ -2198,15 +2152,8 @@ to selector-or
   };
   $output
 
-~~ First Whisper adapter for local Inox promises/Boxons/values.
-to parole-whisper
-  >source
-  if: ( $source class-of /parole = ) then: { $source } else: {
-    make.parole .from >target
-    $source boxon-normalize >input-box
-    $target make.boxon-forwarder $input-box .observe drop
-    $target
-  };
+~~ A Whisper is just the shared typed callback/result boundary.
+to parole-whisper boxon-normalize
 
 ~~ #2026: Selective testing explanation and diagnostics were added in 2026.
 ~~ Selective testing / bypassing full l9 for class hierarchy debug:
