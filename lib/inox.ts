@@ -20045,14 +20045,15 @@ function primitive_run(){
     case type_reference:
       // Value is IP of block
       id = value_of( TOS );
-      // Push reference to clear later on
+      // GPT-6.2, under the Principal's direction, Inox #41 (2026-11-29).
+      // Return through the destructor BEFORE resuming the caller. A call()
+      // here would put the caller IP above the cleanup and leak frames.
+      defer( tag_run, IP );
       CSP += ONE;
       move_cell( TOS, CSP );
       pop();
-      // Schedule call to destructor, it will clear the reference and return
       defer( tag_destructor, destructor_definition );
-      // Schedule call to block
-      call( tag_run, id );
+      IP = id;
       break;
 
     default:

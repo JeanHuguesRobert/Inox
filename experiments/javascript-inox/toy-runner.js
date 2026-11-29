@@ -597,17 +597,43 @@ export class VM {
       vm.alloc({name:'',type:'return',value:null});
       return entry;
     };
+    // Captures are threaded Cells, in pop order, with referenced values shared.
+    // GPT-6.2 under the Principal's direction, Inox #41, 2026-11-29.
+    const capturedBlock=(vm,target,values,name)=>{
+      const instructions=[];
+      for(const value of values){
+        instructions.push(runtimeLiteral(value));
+        // A verb Cell is executable in the historical threaded code.
+        if(value.type==='verb')instructions.push(vm.resolve('run'));
+      }
+      instructions.push(runtimeLiteral(target),vm.resolve('run'));
+      vm.push({name,type:'block',value:runnableCode(vm,instructions)});
+    };
     p('attach',vm=>{
       const target=vm.pop(),value=vm.pop();
       if(target.type!=='block')throw Error('expected block');
-      const instructions=[runtimeLiteral(value)];
-      // In the historical threaded code, a verb Cell is an executable
-      // instruction, not a quoted value. Preserve late or bound invocation.
-      if(value.type==='verb')instructions.push(vm.resolve('run'));
-      instructions.push(runtimeLiteral(target),vm.resolve('run'));
-      const entry=runnableCode(vm,instructions);
-      vm.push({name:'attach',type:'block',value:entry});
+      capturedBlock(vm,target,[value],'attach');
     });
+    const partial=(vm,targetOnTop)=>{
+      // Validate before consuming data or allocating code. This bounded profile
+      // supports block targets; historical non-block runnable behavior needs FBF.
+      const at=offset=>vm.cells[vm.data[vm.DSP-1-offset]];
+      const count=at(targetOnTop?1:0);
+      if(!count||count.type!=='literal'||!Number.isSafeInteger(count.value)||count.value<0)
+        throw Error('invalid capture count');
+      const n=count.value;
+      if(n>vm.DSP-2)throw Error('insufficient capture arguments');
+      const target=at(targetOnTop?0:n+1);
+      if(target.type!=='block')throw Error('expected block target');
+      if(targetOnTop)vm.pop();
+      vm.pop();
+      const values=[];
+      for(let i=0;i<n;i++)values.push(vm.pop());
+      if(!targetOnTop)vm.pop();
+      capturedBlock(vm,target,values,'block');
+    };
+    p('partial',vm=>partial(vm,false));
+    p('block.partial',vm=>partial(vm,true));
     p('define-verb',vm=>{
       const code=vm.pop(),name=vm.pop();
       if(name.type!=='tag'||code.type!=='block')throw Error('expected tag and block');
