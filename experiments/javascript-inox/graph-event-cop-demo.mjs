@@ -1,6 +1,6 @@
 // #41/#42 isolated COP integration fixture, not a production ingress or scheduler.
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -24,7 +24,16 @@ const {assignPacketWork,projectPacketWorkAssignment}=await load(resolve(core,'pa
 const {changePacketTemperature,projectPacketTemperature}=await load(resolve(core,'packet-temperature.js'));
 const {projectPacketCoordination,validateCurrentPacketClaim,isClaimExpired}=await load(resolve(core,'packet-coordination.js'));
 const {hashPayload}=await load(resolve(core,'cop-event-envelope.js'));
-const dir=mkdtempSync(join(tmpdir(),'inox-cop-event-'));
+// Child mode is invoked only by the disposable crash-test driver. The
+// injected lease clock keeps real process-death tests deterministic.
+const child=process.argv[3]==='--crash-fixture';
+const [phase,childDir,rootId,clock,fault]=child?process.argv.slice(4):[];
+if(child&&(!['init','return','drive','inspect'].includes(phase)||!childDir||!Number.isSafeInteger(Number(clock))))throw Error('invalid fixture arguments');
+const now=child?()=>Number(clock):()=>Date.now();
+const dir=child?childDir:mkdtempSync(join(tmpdir(),'inox-cop-event-'));
+function crash(boundary){
+ if(child&&fault===boundary){writeSync(1,`CRASH ${boundary} dispatches=${dispatches} pid=${process.pid}\n`);process.kill(process.pid,'SIGKILL');}
+}
 const db=join(dir,'events.sqlite'),blobs=join(dir,'artifacts');
 const packetRef='packet:fixture:inox-event',agent='agent:fixture:worker',handlerRef='handler:fixture:inox';
 const storeId='sqlite:fixture:primary';
@@ -72,7 +81,7 @@ function compute(request){
 }
 function open(){
  store=createSqliteCopEventStore(db);artifacts=createFsArtifactStore({rootDir:blobs});
- const coordinator=new EventStorePacketClaimCoordinator({store});
+ const coordinator=new EventStorePacketClaimCoordinator({store,now});
  scheduler=new COPScheduler(new COPBus({name:'fixture-event'}),{
   admissionResolver:()=>assignment(store).responsible_agent_ref===agent&&warm(store),
   coordinationResolver:()=>({mode:'MUTATE',packetRef,handlerRef,ttlMs:60000}),
@@ -104,15 +113,17 @@ function open(){
    const accepted=store.transaction(tx=>{
     if(assignment(tx).revision!==revision||assignment(tx).responsible_agent_ref!==agent||!warm(tx))throw Error('assignment_or_temperature_changed');
     const p=coordination(tx);
-    if(p.generation!==generation||!validateCurrentPacketClaim(p,{claimId:c.claim_id,handlerRef,epoch:c.epoch}).ok)throw Error('stale_claim');
+    if(p.generation!==generation||!validateCurrentPacketClaim(p,{claimId:c.claim_id,handlerRef,epoch:c.epoch,now:new Date(now())}).ok)throw Error('stale_claim');
     const old=tx.eventByIdempotency(key);
     if(old){assert.equal(old.payload.fingerprint,fingerprint,'resume conflict');return old;}
     assert(computed);assert.equal(getReturn(tx,id)?.event_id,returned?.event_id);
     if(next)append(tx,next);
-    return append(tx,{topic_id:packetRef,event_type:'fixture.inox.handler.result',idempotency_key:key,actor_ref:handlerRef,
+    const saved=append(tx,{topic_id:packetRef,event_type:'fixture.inox.handler.result',idempotency_key:key,actor_ref:handlerRef,
       causal_refs:[declKey(id),...(returned?[returnedKey(id)]:[])],payload:{fingerprint,continuation_id:id,returned_id:returned?.event_id??null,status:computed.status,steps:computed.steps,next_id:next?.payload.continuation.continuation_id??null,final,claim:c}});
+    crash('before-commit');return saved;
    });
    if(!accepted.ok)throw Error(accepted.error);
+   crash('after-commit');
    if(loseReply){loseReply=false;throw Error('fixture_lost_reply_after_commit');}
    return {output:accepted.value.payload,continuations:[]};
   }
@@ -123,6 +134,7 @@ async function advance(id){
  const d=getDecl(store,id);assert(d,'missing declaration');const returned=getReturn(store,id);
  if(d.wait&&!returned)return {status:'waiting',id};
  const r=await scheduler.execute(d.descriptor,{triggeringEvent:returned??null,reason:returned?'external_result_returned':'manual'});
+ if(!r.deferred)crash('after-settlement');
  return r.deferred?{status:'deferred',id}:r.execution.result.output;
 }
 // Only canonical projections and the existing scheduler drive the chain.
@@ -134,11 +146,32 @@ function readChain(id){
  return {id,admitted:temperature.runnable&&assignment(store).responsible_agent_ref===agent,
   cancelled:temperature.deleted,waiting:!!d.wait,returned:!!getReturn(store,id),receipt,
   settled:!!receipt&&p.completed_claims.some(c=>c.result_ref===`continuation:${id}:execution`),
-  busy:!!p.active_claim&&!isClaimExpired(p.active_claim)};
+  busy:!!p.active_claim&&!isClaimExpired(p.active_claim,new Date(now()))};
 }
 const drive=(root,maxSlices=16)=>driveGraphChain({root,maxSlices,read:readChain,execute:advance});
 function restart(){store.close();open();}
 try{
+ if(child){
+  open();let outcome;
+  if(phase==='init'){
+   assert(assign(agent,0,'initial').ok);
+   const vm=new ContinuationVM({maxSteps:1000});vm.evaluate('to main 7 box >b $b dup at 1 + swap at! "io:crash" await-event swap drop $b at + "io:second" await-event swap drop +.');vm.begin(vm.words.get('main'));assert.equal(vm.run(1),'paused');
+   const {artifacts:code,...snapshot}=freezeContinuation(vm),d=declaration({snapshot,artifacts:[...code]});assert(store.append(d).ok);
+   const root=d.payload.continuation.continuation_id;
+   outcome={root,frontier:await drive(root)};
+  }else if(phase==='return'){
+   const d=getDecl(store,rootId);assert(d?.wait);
+   const event={id:d.wait.id,inputDigest:d.descriptor.state.stateDigest,failed:false,kind:'literal',value:d.wait.id==='io:crash'?42:9};
+   outcome={returned:deliver(rootId,event).event_id};
+  }else if(phase==='drive')outcome=await drive(rootId);
+  else{
+   const p=coordination(store),r=store.eventByIdempotency(resultKey(rootId));
+   outcome={receipt:r?.event_id??null,next:r?.payload.next_id??null,claim:p.active_claim,generation:p.generation,
+    declarations:store.replay().filter(e=>e.payload?.profile==='cop/continuation').length,
+    completed:p.completed_claims.map(c=>c.result_ref),audit:store.auditCommitments().ok};
+  }
+  console.log('FIXTURE_JSON '+JSON.stringify({pid:process.pid,dispatches,outcome}));
+ }else{
  open();assert(assign(agent,0,'initial').ok);
  const vm=new ContinuationVM({maxSteps:1000});vm.evaluate('to main 7 box >b $b dup at 1 + swap at! "io:repeat" await-event swap drop $b at + "io:repeat" await-event swap drop +.');vm.begin(vm.words.get('main'));assert.equal(vm.run(1),'paused');
  const {artifacts:code,...snapshot}=freezeContinuation(vm),first=declaration({snapshot,artifacts:[...code]});
@@ -185,4 +218,5 @@ try{
  const automaticSlices=store.listTopic(packetRef).filter(e=>e.event_type==='fixture.inox.handler.result').length-results.length;
  assert.equal(dispatches-manualDispatches,automaticSlices);assert(store.auditCommitments().ok);
  console.log(JSON.stringify({result:59,dispatches:manualDispatches,acceptedSlices:results.length,restarts:3,coldBlocked:true,staleEventRejected:true,conflictingReturnRejected:true,assignmentChangeRejected:true,recoveredWithoutCompute:true,automatic:{result:63,acceptedSlices:automaticSlices,workerDispatches:dispatches-manualDispatches,bounded:true,replayDispatches:autoReplay.dispatched,stoppedWithoutEvent:true,recoveredAfterLostReply:true},audit:true},null,2));
-}finally{store?.close();rmSync(dir,{recursive:true,force:true});}
+ }
+}finally{store?.close();if(!child)rmSync(dir,{recursive:true,force:true});}

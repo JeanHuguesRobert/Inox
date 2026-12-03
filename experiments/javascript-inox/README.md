@@ -575,3 +575,53 @@ process death remain subsequent work.
 node --test experiments/javascript-inox/graph-chain.test.mjs
 node experiments/javascript-inox/graph-event-cop-demo.mjs ../inseme/packages/cop-kernel/src
 ```
+
+
+### Reality test: coordinator OS process death
+
+```bash
+npm run test:cop-crash -- ../inseme/packages/cop-kernel/src
+```
+
+This isolated Linux fixture runs the same scheduler, claim coordinator, SQLite
+journal, artifact store and graph worker as the previous COP demo. Its child
+mode is invoked in fresh OS processes against a disposable store. It sends
+SIGKILL to the fixture coordinator itself at three actual boundaries:
+
+- Before the SQLite result transaction commits (including its successor): both
+  records roll back. After the dead owner's lease expires, exactly one pure
+  computation retry is required.
+- After the transaction commits but before the scheduler completes its claim:
+  the receipt and successor survive; recovery settles the claim without
+  recomputing the accepted slice.
+- After claim completion but before traversal continues: the committed chain
+  is followed directly without dispatching the completed slice.
+
+The parent tests a still-live lease before advancing a fixture-injected clock
+by 60001 ms; this is a deterministic expiration test, not a 60-second
+wall-clock wait or a change to any live lease. It checks rollback/commit
+identity, successor count, exactly one claim completion, final result 59,
+zero replay dispatches and the store's commitment audit. The temporary stores
+are removed. No production service or process is stopped.
+
+### Resident integration boundary (next lot)
+
+Reuse Cogentia's existing `scripts/lib/continuation-event-wait.js`,
+`continuation-pull.js` and `resident-event-continuation-pull.js`, called from
+the existing ONA cycle. The registered event predicate already carries a source
+topic, event type, correlation, sequence cursor and review deadline, and has
+cancellation. Do not invent a parallel event registry. The graph wait name and
+snapshot digest must be bound to the exact continuation and canonical accepted
+return, not just inferred from the event type. Runnable graph slices also need
+admission; the resident event-only adapter currently excludes unregistered
+waits.
+
+The generic work-pull path deliberately fences a dispatch intent with unknown
+outcome, and skips settled dispatches. Do not weaken this rule globally:
+for the pure graph-computation profile only, recovery must verify the declared
+handler/absence of external effects, exact input, durable result and successor,
+current assignment, temperature, claim and authorization/budget. An unsettled
+claim is not a traversable successor. Expose a governed recovery hook and reuse
+existing reconciliation; leave effectful handlers in needs_reconciliation.
+The current fixture is not a production admission or billing adapter. No
+resident service was modified or activated by this test.
