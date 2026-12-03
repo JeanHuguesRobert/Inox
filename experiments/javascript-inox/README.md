@@ -539,3 +539,39 @@ Run the focused proof with:
 ```bash
 node --test experiments/javascript-inox/graph-event-wait.test.mjs
 ```
+
+
+### Bounded chaining from committed COP receipts
+
+`graph-chain.mjs` is a small linear-chain driver, not a resident scheduler,
+transport or authoritative store. It takes the root continuation ID, a host
+projection (`read`) and the existing COP execution boundary (`execute`).
+The host must supply canonical, packet-scoped declarations, return events,
+receipts, admission and claim-completion evidence. A receipt is traversable
+only when its PacketClaim completion is durable. If the receipt exists but the
+claim is unsettled, the normal scheduler recovery path must settle it; do not
+skip ahead merely because the result was written. A live claim blocks dispatch.
+
+Each invocation follows committed successor IDs and executes at most
+`maxSlices` slices (default 16); traversal is bounded by `maxHops` (default
+1024). It stops at `waiting`, `deferred`, `busy`, `cancelled`, `budget`,
+`hop-limit` or `complete`. The returned ID is an observation of the reached
+frontier, not authorization or a separately persisted cursor. The host can
+resume from a verified checkpoint if a long chain exceeds the traversal bound.
+Missing declarations, inconsistent receipts and cycles fail closed. No timer,
+background loop, polling service or LLM call is introduced.
+
+The existing isolated COP fixture now also exercises this driver using
+three-instruction slices, a real durable return, a cold packet, loss of a reply
+after result commit and Store close/reopen. The computation finishes with 63
+in six accepted slices and six worker dispatches; the final replay executes
+zero slices. Its original manual two-wait scenario remains tested. The fixture
+uses logical deletion as a stop signal, not a general cancellation protocol.
+The host still explicitly invokes the bounded driver after a return or warm-up;
+automatic production ingress/reconciliation and recovery after coordinator OS
+process death remain subsequent work.
+
+```bash
+node --test experiments/javascript-inox/graph-chain.test.mjs
+node experiments/javascript-inox/graph-event-cop-demo.mjs ../inseme/packages/cop-kernel/src
+```

@@ -8,6 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {ContinuationVM,freezeContinuation} from './graph-continuation.js';
 import {composeGraph,putArtifact} from './graph-cache.js';
 import {createHostEvents} from './host-events.mjs';
+import {driveGraphChain} from './graph-chain.mjs';
 const kernel=process.argv[2];
 if(!kernel)throw Error('usage: node graph-event-cop-demo.mjs /path/to/cop-kernel/src');
 const core=resolve(kernel,'../../cop-core/src'),load=p=>import(pathToFileURL(p).href);
@@ -21,7 +22,7 @@ const {declaredContinuationRecord}=await load(resolve(core,'continuation-result.
 const {createFsArtifactStore,hashArtifactBody}=await load(resolve(core,'cop-event-artifacts.js'));
 const {assignPacketWork,projectPacketWorkAssignment}=await load(resolve(core,'packet-work-assignment.js'));
 const {changePacketTemperature,projectPacketTemperature}=await load(resolve(core,'packet-temperature.js'));
-const {projectPacketCoordination,validateCurrentPacketClaim}=await load(resolve(core,'packet-coordination.js'));
+const {projectPacketCoordination,validateCurrentPacketClaim,isClaimExpired}=await load(resolve(core,'packet-coordination.js'));
 const {hashPayload}=await load(resolve(core,'cop-event-envelope.js'));
 const dir=mkdtempSync(join(tmpdir(),'inox-cop-event-'));
 const db=join(dir,'events.sqlite'),blobs=join(dir,'artifacts');
@@ -29,7 +30,7 @@ const packetRef='packet:fixture:inox-event',agent='agent:fixture:worker',handler
 const storeId='sqlite:fixture:primary';
 const placement=[{store_id:storeId,store_kind:'sqlite',locator:storeId+'#'+packetRef,is_primary:true}];
 const worker=fileURLToPath(new URL('./graph-handler-worker.mjs',import.meta.url));
-let store,artifacts,scheduler,dispatches=0,loseReply=false,transfer=false;
+let store,artifacts,scheduler,dispatches=0,loseReply=false,transfer=false,slice=1000;
 const declKey=id=>'continuation:'+id+':declared';
 const returnedKey=id=>'fixture:returned:'+id;
 const resultKey=id=>'fixture:resume:'+id;
@@ -66,7 +67,7 @@ function deliver(id,event){
 }
 function compute(request){
  dispatches++;
- const r=spawnSync(process.execPath,[worker],{input:JSON.stringify({request,policy:{maxSteps:1000,maxSlice:1000}}),encoding:'utf8',timeout:5000});
+ const r=spawnSync(process.execPath,[worker],{input:JSON.stringify({request:{...request,slice},policy:{maxSteps:1000,maxSlice:1000}}),encoding:'utf8',timeout:5000});
  assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);
 }
 function open(){
@@ -124,6 +125,18 @@ async function advance(id){
  const r=await scheduler.execute(d.descriptor,{triggeringEvent:returned??null,reason:returned?'external_result_returned':'manual'});
  return r.deferred?{status:'deferred',id}:r.execution.result.output;
 }
+// Only canonical projections and the existing scheduler drive the chain.
+function readChain(id){
+ const d=getDecl(store,id);if(!d)return null;
+ assert.equal(d.descriptor.packetRef,packetRef);assert.equal(d.descriptor.resumeTo,handlerRef);
+ const receipt=store.eventByIdempotency(resultKey(id))?.payload??null;
+ const p=coordination(store),temperature=projectPacketTemperature(store,{packet_ref:packetRef});
+ return {id,admitted:temperature.runnable&&assignment(store).responsible_agent_ref===agent,
+  cancelled:temperature.deleted,waiting:!!d.wait,returned:!!getReturn(store,id),receipt,
+  settled:!!receipt&&p.completed_claims.some(c=>c.result_ref===`continuation:${id}:execution`),
+  busy:!!p.active_claim&&!isClaimExpired(p.active_claim)};
+}
+const drive=(root,maxSlices=16)=>driveGraphChain({root,maxSlices,read:readChain,execute:advance});
 function restart(){store.close();open();}
 try{
  open();assert(assign(agent,0,'initial').ok);
@@ -147,5 +160,29 @@ try{
  assert(assign(agent,2,'return').ok);const done=await advance(id2);assert.equal(done.status,'complete');assert.equal(done.final[0].value,59);
  assert.equal(dispatches,4);restart();const replay=await advance(id2);assert.deepEqual(replay,done);assert.equal(dispatches,4);
  const results=store.listTopic(packetRef).filter(e=>e.event_type==='fixture.inox.handler.result');assert.equal(results.length,3);assert(store.auditCommitments().ok);
- console.log(JSON.stringify({result:59,dispatches,acceptedSlices:results.length,restarts:3,coldBlocked:true,staleEventRejected:true,conflictingReturnRejected:true,assignmentChangeRejected:true,recoveredWithoutCompute:true,audit:true},null,2));
+ const manualDispatches=dispatches;
+ // A separate computation exercises automatic instruction-budget chaining.
+ // Force several runnable slices before and after the event. No successor
+ // identity is passed in from the test driver: it starts again at the root.
+ slice=3;
+ const autoVM=new ContinuationVM({maxSteps:1000});autoVM.evaluate('to main 1 2 + 3 + 4 + "io:auto" await-event swap drop + 5 + 6 +.');
+ autoVM.begin(autoVM.words.get('main'));assert.equal(autoVM.run(1),'paused');
+ const {artifacts:autoCode,...autoState}=freezeContinuation(autoVM);
+ const autoDecl=declaration({snapshot:autoState,artifacts:[...autoCode]});assert(store.append(autoDecl).ok);
+ const autoRoot=autoDecl.payload.continuation.continuation_id;
+ const limited=await drive(autoRoot,1);assert.equal(limited.status,'budget');assert.equal(limited.dispatched,1);
+ const halted=await drive(autoRoot);assert.equal(halted.status,'waiting');assert(halted.dispatched>=1);
+ const autoWait=getDecl(store,halted.id),beforeEvent=dispatches;
+ assert.equal((await drive(autoRoot)).dispatched,0);assert.equal(dispatches,beforeEvent);
+ const returned=deliver(halted.id,{id:autoWait.wait.id,inputDigest:autoWait.descriptor.state.stateDigest,failed:false,kind:'literal',value:42});
+ restart();assert(changePacketTemperature(store,{packet_ref:packetRef,temperature:'suspended',transition_id:'auto-cold'}).ok);
+ assert.equal((await drive(autoRoot)).status,'deferred');assert.equal(dispatches,beforeEvent);
+ assert(changePacketTemperature(store,{packet_ref:packetRef,temperature:'active',transition_id:'auto-warm'}).ok);
+ loseReply=true;await assert.rejects(()=>drive(autoRoot),/lost_reply/);assert.equal(dispatches,beforeEvent+1);
+ restart();const automatic=await drive(autoRoot);assert.equal(automatic.status,'complete');assert.equal(automatic.receipt.final[0].value,63);
+ const afterAutomatic=dispatches;restart();const autoReplay=await drive(autoRoot);assert.equal(autoReplay.status,'complete');assert.equal(autoReplay.dispatched,0);assert.equal(dispatches,afterAutomatic);
+ assert.equal(getReturn(store,halted.id).event_id,returned.event_id);
+ const automaticSlices=store.listTopic(packetRef).filter(e=>e.event_type==='fixture.inox.handler.result').length-results.length;
+ assert.equal(dispatches-manualDispatches,automaticSlices);assert(store.auditCommitments().ok);
+ console.log(JSON.stringify({result:59,dispatches:manualDispatches,acceptedSlices:results.length,restarts:3,coldBlocked:true,staleEventRejected:true,conflictingReturnRejected:true,assignmentChangeRejected:true,recoveredWithoutCompute:true,automatic:{result:63,acceptedSlices:automaticSlices,workerDispatches:dispatches-manualDispatches,bounded:true,replayDispatches:autoReplay.dispatched,stoppedWithoutEvent:true,recoveredAfterLostReply:true},audit:true},null,2));
 }finally{store?.close();rmSync(dir,{recursive:true,force:true});}
