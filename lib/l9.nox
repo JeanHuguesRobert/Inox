@@ -415,6 +415,18 @@ global: l9-root/         is: _;
 global: l9-task-registry/ is: array[];
 ~~ The ready queue is local to THIS interpreter/VM, not a global COP queue.
 global: l9-ready-queue/   is: queue[];
+~~ Optional host adapter. The standalone runtime keeps local quiescence.
+global: l9-host-enabled?/ is: false;
+global: l9-host-step-hook/ is: _;
+global: l9-host-timer-hook/ is: _;
+global: l9-host-cancel-hook/ is: _;
+global: l9-host-claim-hook/ is: _;
+global: l9-host-waits/ is: queue[];
+
+to l9-host-step
+  >idle?
+  if: l9-host-enabled? then: { $idle? l9-host-step-hook run } else: { false };
+
 
 ~~ 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
 ~~ One canonical registry release operation shared by both normal completion
@@ -475,6 +487,7 @@ to l9-next-ready
 ~~ The running task must yield/reschedule explicitly for another turn.
 ~~ There is no background preemption; no central COP scheduler is involved.
 to l9-dispatch-next
+  false l9-host-step drop
   ~~ When another task is ready, a runnable current task yields its turn but
   ~~ stays eligible for a future turn. Paused/done tasks are not requeued.
   if: ( l9-ready-queue queue.length 0 > ) then: {
@@ -485,6 +498,10 @@ to l9-dispatch-next
   };
   l9-next-ready >next-task
   return-if( $next-task nothing? )
+  $next-task l9-switch-ready/ as-verb run
+
+to l9-switch-ready
+  >next-task
   if: ( $next-task .pending-error? ) then: {
     $next-task .error >reason
     _ $next-task error/ object.!
@@ -493,6 +510,16 @@ to l9-dispatch-next
     $reason $next-task .actor switch-actor-raise
   } else: {
     $next-task .actor switch-actor
+  };
+
+~~ A blocked or terminating actor never requeues itself. Try actual runnable
+~~ work (not merely nonempty FIFO), then allow the host to wait for an event.
+to l9-progress
+  if: ( false l9-host-step ) then: { true } else: {
+    l9-next-ready >next-task
+    if: ( $next-task something? ) then: { $next-task l9-switch-ready true } else: {
+      true l9-host-step
+    };
   };
 
 ~~ 2026-11-24: GPT-6 under Jean Hugues Robert. Shared terminal lifecycle.
@@ -637,14 +664,15 @@ to l9-complete-current
 
 ~~ If the last runnable actor terminates, return control to a suspended
 ~~ awaiter so it can report quiescence rather than silently halt the VM.
-~~ No timers or external event source are assumed in this local scheduler.
+~~ Allow host events before reporting genuine local quiescence.
 to l9-dispatch-after-completion
-  l9-dispatch-next
+  while: { l9-progress } do: { };
   0 >idx
   while: { $idx l9-task-registry array.length < } do: {
     $idx l9-task-registry array.get >candidate
     if: $candidate something? then: {
-      if: ( $candidate wait-token/ object.@ something? ) then: {
+      if: $candidate .joining? then: { true } else: { $candidate wait-token/ object.@ something? }; >awaiting?
+      if: $awaiting? then: {
         $candidate .resume
         l9-dispatch-next
         return
@@ -1968,9 +1996,8 @@ to initialize-l9
       it >owner
       try: {
         while: { $token .settled? not } do: {
-          if: ( l9-ready-queue queue.length 0 = ) then: { /wait-no-runnable-task raise };
           $owner .pause
-          l9-dispatch-next
+          if: ( l9-progress not ) then: { /wait-no-runnable-task raise };
         };
         if: $token .failed? then: { $token .value raise };
         $token .value
@@ -2069,17 +2096,16 @@ to initialize-l9
     join/it-method{
       it >joining-task
       if: ( $joining-task not= l9 ) then: { /join-of-other-task raise };
-      while: { $joining-task pending-children/ object.@ 0 > } do: {
-        if: ( l9-ready-queue queue.length 0 = ) then: {
-          false $joining-task joining?/ object.!
-          false $joining-task paused?/ object.!
-          /join-no-runnable-child raise
+      try: {
+        while: { $joining-task pending-children/ object.@ 0 > } do: {
+          true $joining-task joining?/ object.!
+          true $joining-task paused?/ object.!
+          if: ( l9-progress not ) then: { /join-no-runnable-child raise };
         };
-        true $joining-task joining?/ object.!
-        true $joining-task paused?/ object.!
-        l9-dispatch-next
+      } finally: {
+        false $joining-task joining?/ object.!
+        false $joining-task paused?/ object.!
       };
-      false $joining-task joining?/ object.!
       $joining-task subtasks/ object.@ >completed
       array[] $joining-task subtasks/ object.!
       array[] $joining-task forks/ object.!
@@ -2100,8 +2126,9 @@ to initialize-l9
         /exit-of-other-task raise
       };
     }
-    ~~ #2026: Old code had: sleep/it-method{  with milliseconds/ parameters
-    sleep/it-method{  with milliseconds/ parameter
+    sleep/it-method{ >milliseconds
+      if: ( it not= l9 ) then: { /wait-of-other-task raise };
+      $milliseconds l9-host-timer/ as-verb run l9-host-wait/ as-verb run drop
     }
   }
 
@@ -2115,6 +2142,69 @@ initialize-l9
 
 ~~ Start a normal callable in its own actor, with explicit captures.
 to start-task l9 l9-start-task
+
+~~ A host event is identified by its one-shot id, never by an actor address.
+~~ Install the token before yielding; remove it on every unwind path.
+to l9-host-deliver
+  >value >failed? >id
+  l9-host-waits queue.length >count
+  0 >idx
+  while: { $idx $count < } do: {
+    l9-host-waits queue.pull >entry
+    if: ( 0 $entry array.get $id = ) then: {
+      $value $failed? 1 $entry array.get .settle drop
+    } else: { l9-host-waits $entry queue.enqueue };
+    $idx ++ >idx!
+  };
+
+to l9-host-timer
+  >milliseconds
+  if: ( l9-host-enabled? not ) then: { /host-unavailable raise };
+  if: ( $milliseconds type-of /integer not= ) then: { /invalid-timeout raise };
+  if: ( $milliseconds 0 < ) then: { /invalid-timeout raise };
+  $milliseconds l9-host-timer-hook run >id
+  if: ( $id 0 = ) then: { /host-timer-failed raise };
+  $id
+
+to l9-host-wait
+  >id
+  if: ( l9-host-enabled? not ) then: { /host-unavailable raise };
+  if: ( $id type-of /integer not= ) then: { /host-event-unavailable raise };
+  if: ( $id l9-host-claim-hook run not ) then: { /host-event-unavailable raise };
+  l9 .id false make.task-wait >token
+  array[] >entry
+  $entry $id array.push $entry $token array.push
+  l9-host-waits $entry queue.enqueue
+  try: { $token l9 .wait-on } finally: {
+    l9-host-waits $entry l9-withdraw
+    $id l9-host-cancel-hook run drop
+  };
+
+
+~~ A timeout is a Task, not a specialized Promise. Register its deadline
+~~ before scheduling the observer, so delaying dispatch cannot extend it.
+to start-timeout
+  l9-host-timer >id
+  { l9-host-wait } $id 1 partial start-task >timer
+  { l9-host-cancel-hook run drop } $id 1 partial $timer .defer
+  $timer
+
+~~ Cooperative deadline in the calling actor, preserving its scope/ownership.
+~~ The watchdog cannot preempt a computation that never yields.
+to with-timeout
+  >code >milliseconds
+  $milliseconds l9-host-timer >id
+  { >id >owner
+    try: { $id l9-host-wait drop /timeout } catch: { >reason
+      if: ( l9 .canceled? ) then: { $reason raise };
+      $reason
+    }; >reason
+    $reason $owner .raise
+  } $id l9 2 partial start-task >watchdog
+  try: { $code run } finally: {
+    $id l9-host-cancel-hook run drop
+    $watchdog .cancel
+  };
 
 ~~ The producer is an ordinary Task. The creating Task owns its lifetime;
 ~~ the producer points to its generator; the reverse link is a weak ID.

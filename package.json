@@ -61,6 +61,7 @@
     "test:l9-error-delivery": "node scripts/test-l9-error-delivery.js",
     "test:l9-join": "node scripts/test-l9-join.js",
     "test:l9-task-wait": "node scripts/test-l9-task-wait.js",
+    "test:l9-host-events": "node --test experiments/javascript-inox/host-events.test.mjs experiments/javascript-inox/host-vm.test.mjs scripts/test-l9-host-cli.mjs",
     "test:l9-task-factory": "node scripts/test-l9-task-factory.js",
     "test:l9-native-queue": "node scripts/test-l9-native-queue.js",
     "test:inox-guarded-exceptions": "node scripts/test-inox-guarded-exceptions.js",

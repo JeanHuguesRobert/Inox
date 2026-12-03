@@ -34,8 +34,15 @@ if ( has_flag( "--help" ) || has_flag( "-h" ) ) {
   inox                 Start minimal REPL (core only, no l9).
   inox file.nox        Run the .nox script to completion (synchronous).
   inox -e "code"       Evaluate code then exit.
+  inox --async -e "100 l9 .sleep 42 out"
+                       Run a compiled expression with host events and L9.
+  inox --async [--entry NAME] file.nox
+                       Compile definitions, run NAME (default main), join Tasks.
   inox --version
   inox --help
+
+Async source initialization is synchronous; put suspending code in the entry.
+Timeout is cooperative: it is observed at scheduler boundaries.
 
 Environment:
   INOX_WITH_L9=1       Try full bootstrap (l9.nox + stdlib; currently crashes).
@@ -57,8 +64,21 @@ if ( has_flag( "--version" ) || has_flag( "-v" ) ) {
 }
 
 const expr = flag_value( "-e" ) ?? flag_value( "--eval" );
-const file_arg = args.find( ( a, i ) => !a.startsWith( "-" ) && args[ i - 1 ] !== "-e" && args[ i - 1 ] !== "--eval" );
+const async_mode = has_flag( "--async" );
+const entry_arg = flag_value( "--entry" );
+const file_arg = args.find( ( a, i ) => !a.startsWith( "-" ) && !["-e","--eval","--entry"].includes( args[ i - 1 ] ) );
 const file_abs = file_arg ? path.resolve( file_arg ) : null;
+if ( async_mode ) {
+  if ( (expr === null && !file_abs) || (expr !== null && file_abs) ||
+       (has_flag("--entry") && !/^[A-Za-z][A-Za-z0-9-]*$/.test(entry_arg ?? "")) ) {
+    console.error("Use --async with -e CODE or a file and an optional --entry NAME");
+    process.exit(1);
+  }
+  process.env.INOX_WITH_L9 = "1";
+} else if (has_flag("--entry")) {
+  console.error("--entry requires --async");
+  process.exit(1);
+}
 
 // Suppress bootstrap banner unless verbose.
 let original_write;
@@ -80,6 +100,27 @@ if ( original_write ) {
 }
 
 const I = inox();
+
+if ( async_mode ) {
+  const {createCompiledHostRunner} = await import("../experiments/javascript-inox/host-vm.mjs");
+  const runner = createCompiledHostRunner(I);
+  try {
+    let source = expr ?? fs.readFileSync(file_abs,"utf8");
+    let entry = entry_arg ?? "main";
+    if (expr !== null && entry_arg === null) {
+      const compiled=I.cli_eval_source(source);
+      const match=compiled.match(/\n(cli-eval-expression-*)$/);
+      if(!match)throw Error("Async definitions require --entry NAME (omit the top-level invocation)");
+      entry=match[1];source=compiled.slice(0,match.index);
+    }
+    let wrapper="host-cli-entry";
+    while(source.includes(wrapper)||entry===wrapper)wrapper+="-";
+    await runner.run(`${source}\nto ${wrapper} ${entry} l9 .join drop.`,wrapper,{scheduler:true});
+  } catch(error) {
+    console.error(error.message);process.exitCode=1;
+  } finally {runner.close();}
+  process.exit(process.exitCode||0);
+}
 
 if ( expr !== null ) {
   // One-shot compilation uses the same policy as the direct runtime CLI.
