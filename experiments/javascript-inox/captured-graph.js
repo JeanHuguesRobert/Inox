@@ -7,7 +7,7 @@ const BOUND_FORMAT = 'inox.experimental.captured-graph.v1';
 export const FORMAT = 'inox.experimental.captured-graph.v2';
 const primitives = new Set(['dup', 'drop', 'swap', '+', '*', 'at', 'at!', 'box', 'run', 'block.return', 'block.relative', 'jump-relative', 'branch-relative-if',
   'not', '<', '=', 'equal?', 'scope.enter', 'scope.leave',
-  'local.create', 'local.read', 'local.write']);
+  'local.create', 'local.read', 'local.write', 'await-event']);
 const scalar = v => v === null || typeof v === 'string' || typeof v === 'boolean' ||
   (typeof v === 'number' && Number.isFinite(v) && !Object.is(v, -0));
 function requireThat(ok, message) { if (!ok) throw Error('Inox graph: ' + message); }

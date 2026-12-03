@@ -400,7 +400,7 @@ export class VM {
       throw Error('invalid instruction slice');
     this.paused = false;
     let executed = 0;
-    while (this.IP !== null && executed++ < slice) {
+    while (this.IP !== null && !this.waitingEvent && executed++ < slice) {
       if (++this.steps > this.maxSteps) throw new Error('instruction budget exceeded');
       const cell = this.cells[this.IP];
       if (!cell) throw new Error('invalid IP: ' + this.IP);

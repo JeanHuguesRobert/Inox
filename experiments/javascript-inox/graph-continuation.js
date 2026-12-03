@@ -5,11 +5,37 @@ import {captureGraph,loadGraph,validPosition} from './captured-graph.js';
 import {packGraph,composeGraph} from './graph-cache.js';
 import {hash} from '../../tools/inox-image/core.mjs';
 const FORMAT='inox.experimental.continuation.v0';
+const WAIT_FORMAT='inox.experimental.continuation.v1';
+const eventId=id=>typeof id==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9:._/-]{0,255}$/.test(id);
+const validWait=w=>w&&Object.keys(w).length===1&&eventId(w.id);
+const scalar=v=>v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)&&!Object.is(v,-0);
 const check=(ok,why)=>{if(!ok)throw Error('Inox continuation: '+why);};
 // Entry tracking belongs to this experimental materialization; ordinary VM
 // calls need not record it. Control frames still use the existing VM machinery.
 export class ContinuationVM extends VM {
- constructor(options){super(options);this.entries=new Map();}
+ constructor(options){super(options);this.entries=new Map();this.waitingEvent=null;this.portableEntry=false;}
+ install(){
+  super.install();
+  this.primitive('await-event',vm=>{
+   check(vm.portableEntry&&!vm.waitingEvent,'event wait requires portable entry');
+   const cell=vm.peek();check(cell.type==='literal'&&eventId(cell.value),'invalid event id');
+   vm.pop();vm.waitingEvent={id:cell.value};
+  });
+ }
+ run(slice=Infinity){
+  const status=super.run(slice);
+  return this.waitingEvent?'waiting':status;
+ }
+ resumeEvent(event,inputDigest){
+  check(this.waitingEvent&&this.paused,'not waiting');
+  check(event&&event.id===this.waitingEvent.id&&event.inputDigest===inputDigest&&
+   typeof event.failed==='boolean','event does not match wait');
+  check(event.kind==='void'&&!Object.hasOwn(event,'value')||
+   event.kind==='literal'&&Object.hasOwn(event,'value')&&scalar(event.value),'invalid event value');
+  this.push({name:'',type:'literal',value:event.failed});
+  this.push({name:'',type:event.kind,value:event.kind==='void'?null:event.value});
+  this.waitingEvent=null;
+ }
  call(address,resume=this.IP){
   super.call(address,resume);
   this.entries.set(this.control.at(-1),address);
@@ -17,6 +43,7 @@ export class ContinuationVM extends VM {
  returnFrame(){
   const frame=this.control.at(-1);
   super.returnFrame();this.entries.delete(frame);
+  if(this.IP===null)this.portableEntry=false;
  }
  invoke(address){
   try{return super.invoke(address);}
@@ -25,7 +52,7 @@ export class ContinuationVM extends VM {
  begin(entry){
   check(this.IP===null&&this.CSP===0&&this.definition===null,'VM busy');
   check(Number.isSafeInteger(entry)&&entry>=0&&entry<this.cells.length,'invalid entry');
-  this.steps=0;this.paused=false;this.call(entry,null);
+  this.steps=0;this.paused=false;this.waitingEvent=null;this.portableEntry=true;this.call(entry,null);
  }
 }
 export function freezeContinuation(vm){
@@ -52,7 +79,7 @@ export function freezeContinuation(vm){
  for(let i=1;i<frames.length;i++)
   check(validPosition(graph,frames[i-1].code,frames[i].returnOffset),'invalid return position');
  const packet=packGraph(graph);
- const state=JSON.stringify({format:FORMAT,profile:'javascript-inox.experimental.v0',graphDigest:packet.digest,data,frames,ip,steps:vm.steps,maxSteps:vm.maxSteps});
+ const state=JSON.stringify({format:vm.waitingEvent?WAIT_FORMAT:FORMAT,profile:'javascript-inox.experimental.v0',graphDigest:packet.digest,data,frames,ip,steps:vm.steps,maxSteps:vm.maxSteps,...(vm.waitingEvent?{wait:vm.waitingEvent}:{})});
  return {...packet,state,stateDigest:hash(state)};
 }
 export function thawContinuation(vm,{manifest,digest,state,stateDigest},cache){
@@ -60,7 +87,8 @@ export function thawContinuation(vm,{manifest,digest,state,stateDigest},cache){
   vm.definition===null&&vm.entries.size===0,'destination not empty');
  check(typeof state==='string'&&hash(state)===stateDigest,'state digest mismatch');
  const s=JSON.parse(state);
- check(s?.format===FORMAT&&s.graphDigest===digest,'snapshot graph mismatch');
+ check((s?.format===FORMAT||s?.format===WAIT_FORMAT)&&s.graphDigest===digest,'snapshot graph mismatch');
+ check(s.format===WAIT_FORMAT?validWait(s.wait):!Object.hasOwn(s,'wait'),'invalid wait descriptor');
  check(s.profile==='javascript-inox.experimental.v0','incompatible profile');
  check(Number.isSafeInteger(s.steps)&&s.steps>=0&&Number.isSafeInteger(s.maxSteps)&&
   s.steps<=s.maxSteps&&s.maxSteps<=vm.maxSteps,'incompatible instruction budget');
@@ -88,6 +116,7 @@ export function thawContinuation(vm,{manifest,digest,state,stateDigest},cache){
   vm.frames.set(vm.control.at(-1),f.scopes.map(scope=>new Map(scope.map(([name,j])=>[name,roots[j]]))));
  }
  vm.IP=roots[s.frames.at(-1).code].value+s.ip;
- vm.steps=s.steps;vm.maxSteps=s.maxSteps;vm.paused=true;
+ vm.steps=s.steps;vm.maxSteps=s.maxSteps;vm.paused=true;vm.portableEntry=true;
+ vm.waitingEvent=s.wait??null;
  return vm;
 }

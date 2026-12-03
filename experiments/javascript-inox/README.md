@@ -483,3 +483,59 @@ Real Chromium and Firefox on a browser-locally mapped fixture hostname
 both distinguish a comment composer from a reply editor, edit only the
 selected UID, and refuse a role changed after planning. This verifies
 the integration, not the current production Facebook interface.
+
+
+## Portable event suspension — convergence of #41 and #42
+
+The computation-only `ContinuationVM` can stop at an explicit event boundary:
+
+```inox
+to main "io:example:1" await-event swap drop 100 +.
+```
+
+`await-event` consumes a caller-defined opaque event name. It does not register
+an external source or perform an effect. It advances IP once and returns the
+handler status `waiting`, with a graph snapshot, wait descriptor and remaining
+instruction budget. On resumption it produces a boolean failure flag followed
+by the typed result Cell (the value is on top of the stack). `swap drop` in the
+example discards the flag; real callers may inspect it. The primitive is only
+available at an explicit portable compiled entry, not in the source evaluator.
+
+Waiting snapshots use `inox.experimental.continuation.v1`; runnable snapshots
+retain v0. The v1 state hash covers the wait descriptor as well as relocated
+code, locals, stacks and instruction count. The handler requires an event:
+
+```json
+{"id":"io:example:1","inputDigest":"<waiting stateDigest>","failed":false,"kind":"literal","value":42}
+```
+
+Supported values are portable scalar literals and a separate `kind: "void"`
+(without a value field). A failed event does not automatically raise a language
+exception; its flag and reason remain distinct, including `false` and `null`.
+The handler rejects absent or mismatched events and unexpected events on
+runnable snapshots. Repeating the same event name at a later instruction
+boundary changes the waiting-state digest; the earlier event cannot wake it.
+
+The local ingress in `host-events.mjs` remains one-shot and uses host-local
+integer IDs. Its caller associates a local delivery with a portable wait name
+and the exact suspended state. The stdio worker can exit after returning the
+waiting state and a fresh worker can resume it; the test uses real host ingress
+and separate Node processes. No machine clock, timer handle or callback is
+serialized. A named wait is not yet a durable deadline or a subscription.
+
+**Authority and durability:** the digest identifies state, not a unique work
+packet or a grant. Two independent identical computations can have identical
+snapshots. The COP owner must bind the event to the packet/continuation identity
+and current claim/assignment, record its acceptance once and deduplicate
+replays, using the existing scheduler and durable receipt path. The pure
+handler may recompute a replay of the exact old input; it is not an event store.
+No external effect is executed in this fixture. Persistent event registration,
+cancellation, automatic scheduler chaining and migration of a full L9 actor
+stack are subsequent work. Do not equate this format with XNX or a general VM
+snapshot ABI. Windows transport FBF is tracked separately in Cogentia #352.
+
+Run the focused proof with:
+
+```bash
+node --test experiments/javascript-inox/graph-event-wait.test.mjs
+```
