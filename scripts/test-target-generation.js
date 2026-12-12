@@ -41,5 +41,15 @@ try{
  assert.ok(cpp.includes('static boolean reserve_actor_stack( boolean, Length );'));
  assert.ok(cpp.includes('boolean control, Length spare'));
  assert.ok(cpp.includes('void primitive_vm_raise( void );'));
+ // Shared debug state and stack helpers; JS-only diagnostics remain inert in C++.
+ assert.match(cpp,/\/\/ts\/[^\n]*console\.error\( "DIAG: primitive_clear_control entry/);
+ assert.doesNotMatch(cpp,/^\s*try \{ console\.error\( "DIAG:/m);
+ assert.match(cpp,/static i32 traced_file\s*= 0;/);
+ assert.ok(cpp.indexOf('static i32 traced_file')<cpp.indexOf('/*ts{',cpp.indexOf("'mand' is short")));
+ assert.ok(cpp.includes('#define set_top_boolean( n, v ) set_top( type_boolean, n, v )'));
+ assert.ok(cpp.includes('#define set_top_tag( n, v ) set_top( type_tag, n, v )'));
+ assert.ok(cpp.includes('#define set_top_integer( n, v ) set_top( type_integer, n, v )'));
+ assert.ok(cpp.includes('extern Tag tag_debug_info;'));
+ assert.doesNotMatch(cpp,/^\s*auto_buf \+=/m);
  console.log('Target generation, shared syntax and REPL separation: PASS (native compilation not asserted)');
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}

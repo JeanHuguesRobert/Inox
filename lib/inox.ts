@@ -1811,11 +1811,12 @@ function breakpoint() : boolean {
  *  There are various flavors of mand() to check various types of conditions.
  */
 
-/*ts{*/
-
+// Debug location is shared by the VM and both hosts.
 let traced_file   = 0;
 let traced_line   = -1;
 let traced_column = -1;
+
+/*ts{*/
 
 let mand_reenter_level = 0;
 
@@ -5747,7 +5748,9 @@ function set_top_integer( n : Name, v : Value ) : void {
 /*c{
 
 #define set_top( t, n, v ) set( TOS, t, n, v )
-#define set_top_boolean( n, v ) set_top_boolean( n, v )
+#define set_top_boolean( n, v ) set_top( type_boolean, n, v )
+#define set_top_tag( n, v ) set_top( type_tag, n, v )
+#define set_top_integer( n, v ) set_top( type_integer, n, v )
 
 }*/
 
@@ -10468,9 +10471,9 @@ const tag_clear_control = tag( "clear-control" );
 
 function primitive_clear_control(){
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_clear_control entry CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_clear_control entry CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
+  /**/ }
   // Use the return address if type is appropriate
   let return_ip = 0;
   if( type_of( CSP ) == type_verb ){
@@ -10483,9 +10486,9 @@ function primitive_clear_control(){
   CSP = ACTOR_control_stack;
   set( CSP, type_ip, tag_clear_control, return_ip );
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_clear_control after CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_clear_control after CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
+  /**/ }
 }
 primitive( "clear-control", primitive_clear_control );
 
@@ -10620,7 +10623,7 @@ function text_quote( txt : TxtC ) : Text {
      ){
       /**/ auto_ += "\\x" + HEX( auto_ch.charCodeAt( 0 ) );
       // In C++, get char code of first charactor of string
-      //c/ auto_buf += "\\x" + HEX( auto_ch.at( 0 ) );
+      //c/ auto_ += "\\x" + HEX( auto_ch.at( 0 ) );
     }else{
       auto_ += auto_ch;
     }
@@ -10894,7 +10897,7 @@ function text_unquote( txt : TxtC ) : Text {
         const auto_dec = parseInt( auto_hex, 16 );
         /**/ auto_ += String.fromCharCode( auto_dec );
         // In C++, get char code of first charactor of string
-        //c/ auto_buf += char( auto_dec );
+        //c/ auto_ += char( auto_dec );
       }else{
         bug( S() + "Invalid escape sequence, \\" + auto_ch );
       }
@@ -11044,9 +11047,9 @@ function cell_looks_safe( c : Cell ) : boolean {
         + " at " + C( c )
       );
 // #2026: This was added in 2026:
-      if( run_de || verbose_stack_de ){
-        try { console.error( "DIAG: Invalid boolean value, " + N( v ) + " at " + C( c ) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
-      }
+      /**/ if( run_de || verbose_stack_de ){
+        /**/ try { console.error( "DIAG: Invalid boolean value, " + N( v ) + " at " + C( c ) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
+      /**/ }
       return false;
     }
     return true;
@@ -11427,6 +11430,7 @@ function tag_as_dump_text( tag : Value ) : Text {
 }
 
 
+//c/ extern Tag tag_debug_info;
 function find_debug_info( c : Cell ) : Text {
   if( c == 0 )return no_text;
   let ptr = c + ONE;
@@ -11902,9 +11906,9 @@ function dump_stacks() : Text {
     // ToDo: fatal error?
     some_dirty = true;
 // #2026: This was added in 2026:
-    if( run_de || verbose_stack_de ){
-      try { console.error( "DIAG: control underflow in dump_stacks, CSP=" + C(csp) + " base=" + C(return_base) + " name=" + tag_as_text( name_of(csp) ) ); } catch(e){}
-    }
+    /**/ if( run_de || verbose_stack_de ){
+      /**/ try { console.error( "DIAG: control underflow in dump_stacks, CSP=" + C(csp) + " base=" + C(return_base) + " name=" + tag_as_text( name_of(csp) ) ); } catch(e){}
+    /**/ }
     // return_base = ptr + 5 * ONE;
   }
 
@@ -11935,9 +11939,9 @@ function dump_stacks() : Text {
     // base = ptr + 5 * ONE;
     some_dirty = true;
 // #2026: This was added in 2026:
-    if( run_de || verbose_stack_de ){
-      try { console.error( "DIAG: 0 :data-stack underflow detected in dump_stacks, TOS=" + N(top) + " base=" + C(base) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
-    }
+    /**/ if( run_de || verbose_stack_de ){
+      /**/ try { console.error( "DIAG: 0 :data-stack underflow detected in dump_stacks, TOS=" + N(top) + " base=" + C(base) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
+    /**/ }
   }
 
   nn = ptr - base;
@@ -14692,7 +14696,8 @@ operator_primitive( ":?", primitive_is_named );
  *
  */
 
-const tag_debug_info = tag( "debug-info" );
+/**/ const tag_debug_info = tag( "debug-info" );
+//c/ Tag tag_debug_info = tag( "debug-info" );
 const tag_some_file  = tag( "some-file" );
 
 //c/ void primitive_debug_info( void );
@@ -15039,9 +15044,9 @@ primitive( "make.constant", primitive_make_constant );
 
 function primitive_define_verb(){
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_define_verb entry TOS=" + C(TOS) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_define_verb entry TOS=" + C(TOS) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
+  /**/ }
   primitive_as_block();
   const top  = pop()
   const name = pop_tag();
@@ -15054,9 +15059,9 @@ function primitive_define_verb(){
   area_make_eternal( def );
   clear_top();
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_define_verb after TOS=" + C(TOS) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_define_verb after TOS=" + C(TOS) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
+  /**/ }
 }
 primitive( "define-verb", primitive_define_verb );
 
@@ -15181,38 +15186,38 @@ primitive( "make.global", primitive_make_global );
 
 function primitive_make_local(){
 // #2026: This was added in 2026:
-  if( run_de ){
-    try {
-      console.error( "DIAG: primitive_make_local entry TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) + " data_low=" + (TOS <= ACTOR_data_stack) );
-    } catch(e){ console.error("DIAG: make.local entry err"); }
-  }
+  /**/ if( run_de ){
+    /**/ try {
+      /**/ console.error( "DIAG: primitive_make_local entry TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) + " data_low=" + (TOS <= ACTOR_data_stack) );
+    /**/ } catch(e){ console.error("DIAG: make.local entry err"); }
+  /**/ }
   const n = pop_tag();
   // the return value on the top of the control stack must be preserved
   const old_csp = CSP;
 // #2026: This was added in 2026:
-  if( run_de ){
-    try {
-      console.error( "DIAG: primitive_make_local after pop_tag n=" + tag_as_text(n) + " TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) );
-    } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try {
+      /**/ console.error( "DIAG: primitive_make_local after pop_tag n=" + tag_as_text(n) + " TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) );
+    /**/ } catch(e){}
+  /**/ }
   CSP += ONE;
   move_cell( old_csp, CSP );
 // #2026: Old code was:
 //   move_cell( pop(), old_csp );
   const data_pop = pop();
-  if( run_de ){
-    try {
-      console.error( "DIAG: primitive_make_local before move data_pop=" + C(data_pop) + " (after pop) TOSnow=" + C(TOS) );
-    } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try {
+      /**/ console.error( "DIAG: primitive_make_local before move data_pop=" + C(data_pop) + " (after pop) TOSnow=" + C(TOS) );
+    /**/ } catch(e){}
+  /**/ }
   move_cell( data_pop, old_csp );
   set_name( old_csp, n );
 // #2026: This was added in 2026:
-  if( run_de ){
-    try {
-      console.error( "DIAG: primitive_make_local after, CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) );
-    } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try {
+      /**/ console.error( "DIAG: primitive_make_local after, CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) );
+    /**/ } catch(e){}
+  /**/ }
 }
 primitive( "make.local", primitive_make_local );
 
@@ -15378,16 +15383,16 @@ function primitive_parameters(){
         // sentinel deeper on data yet; the actuals (class-name tag + code block) are the top 2.
         // So scan a bit deeper: if we see a with already, this is normal with-decl parameters,
         // skip injection. Only inject for the bypass/special case.
-        if( run_de ){
-          try { console.error( "DIAG: primitive_parameters see block+tag at TOS=" + C(TOS) + " below=" + C(below) + " has? scan start" ); } catch(e){}
-        }
+        /**/ if( run_de ){
+          /**/ try { console.error( "DIAG: primitive_parameters see block+tag at TOS=" + C(TOS) + " below=" + C(below) + " has? scan start" ); } catch(e){}
+        /**/ }
         let has_with_already = false;
         for( let p = TOS - 2 * ONE; p > ACTOR_data_stack && p >= TOS - 20 * ONE; p -= ONE ){
           if( is_with( p ) ){ has_with_already = true; break; }
         }
-        if( run_de ){
-          try { console.error( "DIAG: primitive_parameters has_with_already=" + has_with_already + " TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text(name_of(CSP)) ); } catch(e){}
-        }
+        /**/ if( run_de ){
+          /**/ try { console.error( "DIAG: primitive_parameters has_with_already=" + has_with_already + " TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text(name_of(CSP)) ); } catch(e){}
+        /**/ }
         if( ! has_with_already ){
           // push with sentinel on data
           push(); set( TOS, type_tag, tag_with, tag_with );
@@ -15398,9 +15403,9 @@ function primitive_parameters(){
           push(); set( TOS, type_tag, f, f );
           f = tag( "code" );
           push(); set( TOS, type_tag, f, f );
-          if( run_de ){
-            try { console.error( "DIAG: primitive_parameters DID INJECT with+formals, now TOS=" + C(TOS) ); } catch(e){}
-          }
+          /**/ if( run_de ){
+            /**/ try { console.error( "DIAG: primitive_parameters DID INJECT with+formals, now TOS=" + C(TOS) ); } catch(e){}
+          /**/ }
         }
       }
     }
@@ -15417,9 +15422,9 @@ function primitive_parameters(){
   let name;
   let nparams = 0;
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_parameters about to push /with to CSP, TOS=" + C(TOS) + " CSP=" + C(CSP) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_parameters about to push /with to CSP, TOS=" + C(TOS) + " CSP=" + C(CSP) ); } catch(e){}
+  /**/ }
   while( true ){
     // ToDo: optional default value for when argument is void
     if( is_with( TOS ) ){
@@ -15437,9 +15442,9 @@ function primitive_parameters(){
   }
 // #2026: Old code was:
 //   // Now eat values from the data stack to initialize the parameters
-  if( run_de ){
-    try { console.error( "DIAG: primitive_parameters after while nparams=" + nparams + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_parameters after while nparams=" + nparams + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
+  /**/ }
   // Now eat values from the data stack to initialize the parameters.
   // Refined compile-time detection for inner with decls (the remaining source
   // of imbalances in task/class etc during initialize-classes).
@@ -15463,9 +15468,9 @@ function primitive_parameters(){
     const nm = name_of( csp + k * ONE );
     if( nm == tag( "code" ) || nm == tag( "class-name" ) ){ has_code_formal = true; break; }
   }
-  if( run_de ){
-    try { console.error( "DIAG: primitive_parameters has_code_formal=" + has_code_formal + " nparams=" + nparams ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_parameters has_code_formal=" + has_code_formal + " nparams=" + nparams ); } catch(e){}
+  /**/ }
   let ate = 0;
   let ii;
   for( ii = 1 ; ii <= nparams ; ii++ ){
@@ -15478,9 +15483,9 @@ function primitive_parameters(){
       break;
     }
     const data_for_eat = pop();
-    if( run_de ){
-      try { console.error( "DIAG: primitive_parameters EATING for param ii=" + ii + " name=" + tag_as_text(name) + " data=" + C(data_for_eat) + " TOSnow=" + C(TOS) ); } catch(e){}
-    }
+    /**/ if( run_de ){
+      /**/ try { console.error( "DIAG: primitive_parameters EATING for param ii=" + ii + " name=" + tag_as_text(name) + " data=" + C(data_for_eat) + " TOSnow=" + C(TOS) ); } catch(e){}
+    /**/ }
     move_cell( data_for_eat, csp + ii * ONE );
     set_name( csp + ii * ONE, name );
 // #2026: This was added in 2026:
@@ -15489,9 +15494,9 @@ function primitive_parameters(){
   if( has_code_formal && ate > 0 ){
     defer( tag_forget_parameters, forget_parameters_definition );
   }
-  if( run_de ){
-    try { console.error( "DIAG: primitive_parameters after eat ate=" + ate + " CSP=" + C(CSP) + " name=" + tag_as_text(name_of(CSP)) + " TOS=" + C(TOS) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_parameters after eat ate=" + ate + " CSP=" + C(CSP) + " name=" + tag_as_text(name_of(CSP)) + " TOS=" + C(TOS) ); } catch(e){}
+  /**/ }
 // #2026: Old code had:
 //   // Schedule call to the parameters remover
 //   defer( tag_forget_parameters, forget_parameters_definition );
@@ -18423,9 +18428,9 @@ function push() : Cell {
 
 function pop() : Cell {
 // #2026: This was added in 2026:
-  if( run_de && TOS <= ACTOR_data_stack ){
-    try { console.error( "DIAG: pop() under or at base, TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
-  }
+  /**/ if( run_de && TOS <= ACTOR_data_stack ){
+    /**/ try { console.error( "DIAG: pop() under or at base, TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
+  /**/ }
   de&&mand( TOS > ACTOR_data_stack );
   return TOS--;
 // #2026: Old code had:
@@ -19095,15 +19100,15 @@ function run(){
               // CSP = old_csp;
             }
 // #2026: This was added in 2026:
-            if( run_de ){
-              try {
-                const cspname = name_of( CSP );
-                const cspname_txt = tag_as_text( cspname );
-                if( cspname === the_tag_for_dynamic_area_size || cspname_txt === "_dynsz" ){
-                  console.error( "DIAG: BAD _dynsz on CSP after primitive verb_id=" + tag_as_text( verb_id ) + " CSP=" + C(CSP) + " name=" + cspname_txt + " old_csp=" + C(old_csp) + " at old_ip=" + C(old_ip) );
-                }
-              } catch(e){ console.error("DIAG: run_de _dynsz check err " + e); }
-            }
+            /**/ if( run_de ){
+              /**/ try {
+                /**/ const cspname = name_of( CSP );
+                /**/ const cspname_txt = tag_as_text( cspname );
+                /**/ if( cspname === the_tag_for_dynamic_area_size || cspname_txt === "_dynsz" ){
+                  /**/ console.error( "DIAG: BAD _dynsz on CSP after primitive verb_id=" + tag_as_text( verb_id ) + " CSP=" + C(CSP) + " name=" + cspname_txt + " old_csp=" + C(old_csp) + " at old_ip=" + C(old_ip) );
+                /**/ }
+              /**/ } catch(e){ console.error("DIAG: run_de _dynsz check err " + e); }
+            /**/ }
             if( IP && IP != old_ip ){
               const code = name_of( old_ip - ONE );
               if( code != tag( "run" )
@@ -19761,51 +19766,51 @@ let scope_close_definition = 0;
 
 function primitive_scope(){
 // #2026: This was added in 2026:
-  if( run_de ){
-    try {
-      console.error( "DIAG: primitive_scope entry CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) );
-    } catch(e){ console.error("DIAG: scope entry err"); }
-  }
+  /**/ if( run_de ){
+    /**/ try {
+      /**/ console.error( "DIAG: primitive_scope entry CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) );
+    /**/ } catch(e){ console.error("DIAG: scope entry err"); }
+  /**/ }
   // Install sentinel
 // #2026: This was added in 2026:
   const old_csp = CSP;
   CSP += ONE;
 // #2026: This was added in 2026:
-  if( run_de ){
-    try {
-      console.error( "DIAG: primitive_scope after +sentinel old=" + C(old_csp) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) );
-    } catch(e){ console.error("DIAG: scope after sentinel err"); }
-  }
+  /**/ if( run_de ){
+    /**/ try {
+      /**/ console.error( "DIAG: primitive_scope after +sentinel old=" + C(old_csp) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) );
+    /**/ } catch(e){ console.error("DIAG: scope after sentinel err"); }
+  /**/ }
   set( CSP, type_tag, tag_scope_open, 0 );
   // Schedule scope close cleaner
   defer( tag_scope_close, scope_close_definition );
 // #2026: This was added in 2026:
-  if( run_de ){
-    try {
-      console.error( "DIAG: primitive_scope after defer CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) );
-    } catch(e){ console.error("DIAG: scope after defer err"); }
-  }
+  /**/ if( run_de ){
+    /**/ try {
+      /**/ console.error( "DIAG: primitive_scope after defer CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) );
+    /**/ } catch(e){ console.error("DIAG: scope after defer err"); }
+  /**/ }
 }
 primitive( "scope", primitive_scope );
 
 
 function primitive_scope_close(){
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_scope_close entry CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_scope_close entry CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
+  /**/ }
   // Clear all values in control stack, down to scope open sentinel
   while( true ){
 // #2026: This was added in 2026:
-    if( run_de ){
-      try {
-        const nm = name_of( CSP );
-        const nmt = tag_as_text( nm );
-        if( nm === the_tag_for_dynamic_area_size || nmt === "_dynsz" || CSP <= ACTOR_control_stack ){
-          console.error( "DIAG: primitive_scope_close while CSP=" + C(CSP) + " name=" + nmt + " (may be _dynsz or low)" );
-        }
-      } catch(e){}
-    }
+    /**/ if( run_de ){
+      /**/ try {
+        /**/ const nm = name_of( CSP );
+        /**/ const nmt = tag_as_text( nm );
+        /**/ if( nm === the_tag_for_dynamic_area_size || nmt === "_dynsz" || CSP <= ACTOR_control_stack ){
+          /**/ console.error( "DIAG: primitive_scope_close while CSP=" + C(CSP) + " name=" + nmt + " (may be _dynsz or low)" );
+        /**/ }
+      /**/ } catch(e){}
+    /**/ }
     const info = info_of( CSP );
     if( unpack_name( info ) === tag_scope_open ){
       break;
@@ -19823,9 +19828,9 @@ function primitive_scope_close(){
   raw_drop_control();
   pop_ip();
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_scope_close after CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_scope_close after CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
+  /**/ }
 }
 primitive( "scope-close", primitive_scope_close );
 
@@ -20229,9 +20234,9 @@ primitive( "attach", primitive_attach );
 
 function primitive_as_block(){
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_as_block entry TOS=" + C(TOS) + " CSP=" + C(CSP) + " (used by define-verb)" ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_as_block entry TOS=" + C(TOS) + " CSP=" + C(CSP) + " (used by define-verb)" ); } catch(e){}
+  /**/ }
 
   // Get the runnable value
   const runnable = pop();
@@ -20245,9 +20250,9 @@ function primitive_as_block(){
   ){
     push();                         // restore the same slot after pop()
     set_name( runnable, tag_block ); // normalize name; retain reference ownership
-    if( run_de ){
-      try { console.error( "DIAG: primitive_as_block block-case after, TOS=" + C(TOS) + " CSP=" + C(CSP) ); } catch(e){}
-    }
+    /**/ if( run_de ){
+      /**/ try { console.error( "DIAG: primitive_as_block block-case after, TOS=" + C(TOS) + " CSP=" + C(CSP) ); } catch(e){}
+    /**/ }
     return;
   }
   // If this is a verb or a primitive, make a block with a call to it
@@ -20276,9 +20281,9 @@ function primitive_as_block(){
   // Push the resulting block object
   set( push(), type_reference, tag_block, block_area );
 // #2026: This was added in 2026:
-  if( run_de ){
-    try { console.error( "DIAG: primitive_as_block other-case after, TOS=" + C(TOS) + " CSP=" + C(CSP) ); } catch(e){}
-  }
+  /**/ if( run_de ){
+    /**/ try { console.error( "DIAG: primitive_as_block other-case after, TOS=" + C(TOS) + " CSP=" + C(CSP) ); } catch(e){}
+  /**/ }
 
 }
 primitive( "as-block", primitive_as_block );
