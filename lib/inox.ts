@@ -9178,6 +9178,9 @@ function build_targets(){
     // Turn " let" into C++ i32 local variables
     replace( /^(\s+) let /, "$1 i32 " );
 
+    // 2026-12-12 — GPT-6.2 under JHR, #5/#33: shared loop declarations.
+    replace( /^(\s*for\s*\(\s*)let\s+/, "$1i32 " );
+
     // Idem with " const", turned into i32 C++ local variables
     replace( /^(\s+) const /, "$1 i32 " );
 
@@ -9286,7 +9289,7 @@ function build_targets(){
     );
 
     // Generate the void xx( void ) C++ declarations for primitives
-    replace( /^function +(primitive_\w+)\(\)\{$/, "void $1( void ){ // ts $_" );
+    replace( /^function +(primitive_\w+)\(\)\{(.*)$/, "void $1( void ){$2 // ts $_" );
 
     // Generate the C++ declarations for other functions
     replace( /^(function +\w+\(.*\).*\{)$/, build_c_function_declaration );

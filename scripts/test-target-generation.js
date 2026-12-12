@@ -25,5 +25,9 @@ try{
  assert.ok(cli>0);
  const open=cpp.lastIndexOf('/*ts{',cli);
  assert.ok(open>0 && cpp.indexOf('*/',open)>cpp.indexOf('if( process.argv[ 1 ]',cli));
- console.log('Target generation and REPL separation: PASS (native compilation not asserted)');
+ // 2026-12-12 — GPT-6.2 under JHR, #5/#33: real shared-source regressions.
+ assert.match(cpp,/void primitive_halt_actor\( void \)\{ IP = 0; \}/);
+ assert.match(cpp,/for\( i32 frame = CSP; frame > target; frame -= ONE \)/);
+ assert.match(cpp,/for\( i32 dead = top \+ ONE; dead <= limit; dead \+= ONE \)/);
+ console.log('Target generation, shared syntax and REPL separation: PASS (native compilation not asserted)');
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}
