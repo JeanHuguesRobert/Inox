@@ -12459,7 +12459,7 @@ primitive( "class-of", primitive_class_of );
  *  class - see class-of
  */
 
-primitive( "class", primitive_class_of )
+primitive( "class", primitive_class_of );
 
 
 /* ---------------------------------------------------------------------------
@@ -13925,7 +13925,8 @@ function push_float( f : Float ){
 
 function primitive_as_float(){
   if( is_a_float( TOS ) )return;
-  let f : Float;
+  /**/ let f : Float;
+  //c/ Float f;
   if( is_an_integer( TOS ) ){
     f = value_of( TOS );
   }else{
@@ -15042,13 +15043,15 @@ primitive( "make.constant", primitive_make_constant );
  *  define-verb - using a definition and a name, create a verb
  */
 
+//c/ void primitive_as_block( void );
+//c/ static void define_verb( Tag, Cell, Length );
 function primitive_define_verb(){
 // #2026: This was added in 2026:
   /**/ if( run_de ){
     /**/ try { console.error( "DIAG: primitive_define_verb entry TOS=" + C(TOS) + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
   /**/ }
   primitive_as_block();
-  const top  = pop()
+  const top  = pop();
   const name = pop_tag();
   const def  = value_of( top );
   const len  = area_length( def );
@@ -16297,7 +16300,7 @@ operator_primitive( "in?", primitive_is_in );
  *  object.! - change an existing data member of an object
  */
 
-function dereference_top(){
+function dereference_top() : Cell {
   const target = reference_of( TOS );
   if( type_of( target ) == type_reference ){
     check_de&&mand( area_length( target ) >= 1 );
@@ -16877,7 +16880,8 @@ function primitive_queue_pull(){
 }
 primitive( "queue.pull", primitive_queue_pull );
 // #2026: This was added in 2026:
-primitive( "queue.dequeue", primitive_queue_pull );  // idiomatic alias
+// Idiomatic alias
+primitive( "queue.dequeue", primitive_queue_pull );
 
 
 /*
@@ -19812,7 +19816,7 @@ function primitive_scope_close(){
       /**/ } catch(e){}
     /**/ }
     const info = info_of( CSP );
-    if( unpack_name( info ) === tag_scope_open ){
+    if( unpack_name( info ) == tag_scope_open ){
       break;
     }
     // Check limit
@@ -21087,38 +21091,39 @@ primitive( "cwd", primitive_cwd );
  *  The same primitives should later have //c/ implementations or shims.
  */
 
-function js_value_to_inox( v : any ){
-  if( v === null || typeof v === "undefined" ){
-    push(); // the freshly pushed cell is void
-    return;
-  }
-  const t = typeof v;
-  if( t === "string" ){ push_text( v ); return; }
-  if( t === "number" ){
+// 2026-12-12 — #5/#33: JS host capability, not a native VM primitive.
+/**/ function js_value_to_inox( v : any ){
+  /**/ if( v === null || typeof v === "undefined" ){
+    /**/ push(); // the freshly pushed cell is void
+    /**/ return;
+  /**/ }
+  /**/ const t = typeof v;
+  /**/ if( t === "string" ){ push_text( v ); return; }
+  /**/ if( t === "number" ){
     // For now integers; floats can be added with proper float cells
-    if( Number.isInteger( v ) ){ push_integer( v | 0 ); }
-    else { push_integer( Math.trunc( v ) ); }  // degrade
-    return;
-  }
-  if( t === "boolean" ){ push_boolean( !! v ); return; }
+    /**/ if( Number.isInteger( v ) ){ push_integer( v | 0 ); }
+    /**/ else { push_integer( Math.trunc( v ) ); }  // degrade
+    /**/ return;
+  /**/ }
+  /**/ if( t === "boolean" ){ push_boolean( !! v ); return; }
   // objects, functions, arrays, modules etc. → proxy (the escape hatch)
-  const area = make_proxy( v );
-  push_proxy( area );
-}
+  /**/ const area = make_proxy( v );
+  /**/ push_proxy( area );
+/**/ }
 
-function inox_cell_to_js( c : Cell ) : any {
-  if( is_a_void( c ) ) return undefined;
-  if( is_a_text( c ) ) return cell_as_text( c );
-  if( is_an_integer( c ) ) return get_integer( c );
-  if( is_a_boolean( c ) ) return get_boolean( c ) !== 0;
-  if( is_a_proxy( c ) ){
-    const area = value_of( c );
-    return proxied_object_by_id( area );
-  }
+/**/ function inox_cell_to_js( c : Cell ) : any {
+  /**/ if( is_a_void( c ) ) return undefined;
+  /**/ if( is_a_text( c ) ) return cell_as_text( c );
+  /**/ if( is_an_integer( c ) ) return get_integer( c );
+  /**/ if( is_a_boolean( c ) ) return get_boolean( c ) !== 0;
+  /**/ if( is_a_proxy( c ) ){
+    /**/ const area = value_of( c );
+    /**/ return proxied_object_by_id( area );
+  /**/ }
   // For maps/refs we could recurse to plain object, but start conservative
-  if( is_a_reference( c ) ) return "<inox-reference>";
-  return "<inox-cell>";
-}
+  /**/ if( is_a_reference( c ) ) return "<inox-reference>";
+  /**/ return "<inox-cell>";
+/**/ }
 
 /*
  *  js.eval ( source-text -- result )
@@ -21126,8 +21131,8 @@ function inox_cell_to_js( c : Cell ) : any {
  *  Use for quick extensions, one-off calculations, or calling into
  *  libraries that are not worth a dedicated primitive.
  */
-function primitive_js_eval(){
-  const src = cell_as_text( pop() );
+/**/ function primitive_js_eval(){
+  /**/ const src = cell_as_text( pop() );
   /**/ try {
   /**/   // indirect eval → global scope
   /**/   const result = (0, eval)( src );
@@ -21135,17 +21140,17 @@ function primitive_js_eval(){
   /**/ } catch( e ){
   /**/   js_value_to_inox( "js-eval-error: " + String( e ) );
   /**/ }
-  //c/ push(); // void on error
-}
-primitive( "js.eval", primitive_js_eval );
+  // Native host has no JS bridge: push(); // void on error
+/**/ }
+/**/ primitive( "js.eval", primitive_js_eval );
 
 /*
  *  js.require ( module-name-text -- proxy )
  *  Node CommonJS require (via createRequire for ESM compatibility).
  *  Returns a proxied JS object (the module). Use js.get / js.call on it.
  */
-function primitive_js_require(){
-  const modname = cell_as_text( pop() );
+/**/ function primitive_js_require(){
+  /**/ const modname = cell_as_text( pop() );
   /**/ try {
   /**/   const m = js_node_require( modname );
   /**/   const area = make_proxy( m );
@@ -21153,55 +21158,55 @@ function primitive_js_require(){
   /**/ } catch( e ){
   /**/   push(); // void on error (the pushed cell starts as void)
   /**/ }
-  //c/ push(); // void on error
-}
-primitive( "js.require", primitive_js_require );
+  // Native host has no JS bridge: push(); // void on error
+/**/ }
+/**/ primitive( "js.require", primitive_js_require );
 
 /*
  *  js.global ( -- proxy )
  *  The global object (globalThis in modern, global in older node).
  */
-function primitive_js_global(){
+/**/ function primitive_js_global(){
   /**/ const g = ( typeof globalThis !== "undefined" ) ? globalThis
   /**/              : ( typeof global !== "undefined" ) ? global : {};
   /**/ const area = make_proxy( g );
   /**/ push_proxy( area );
-  //c/ push(); // void on error
-}
-primitive( "js.global", primitive_js_global );
+  // Native host has no JS bridge: push(); // void on error
+/**/ }
+/**/ primitive( "js.global", primitive_js_global );
 
 /*
  *  js.get ( obj key -- val )
  *  Read property from a JS object (usually a proxy from js.require/js.global
  *  or from a previous js.get / js.eval).
  */
-function primitive_js_get(){
-  const key_cell = pop();
-  const obj_cell = pop();
-  const key = cell_as_text( key_cell );
-  const obj = is_a_proxy( obj_cell ) ? proxied_object_by_id( value_of( obj_cell ) )
-                                     : inox_cell_to_js( obj_cell );
-  const val = ( obj != null ) ? obj[ key ] : undefined;
-  js_value_to_inox( val );
-}
-primitive( "js.get", primitive_js_get );
+/**/ function primitive_js_get(){
+  /**/ const key_cell = pop();
+  /**/ const obj_cell = pop();
+  /**/ const key = cell_as_text( key_cell );
+  /**/ const obj = is_a_proxy( obj_cell ) ? proxied_object_by_id( value_of( obj_cell ) )
+                                     /**/ : inox_cell_to_js( obj_cell );
+  /**/ const val = ( obj != null ) ? obj[ key ] : undefined;
+  /**/ js_value_to_inox( val );
+/**/ }
+/**/ primitive( "js.get", primitive_js_get );
 
 /*
  *  js.set ( obj key val -- )
  *  Write property. Order chosen to be similar to other "receiver last" patterns
  *  in the scripting layer (val key obj set-field etc.).
  */
-function primitive_js_set(){
-  const val_cell = pop();
-  const key_cell = pop();
-  const obj_cell = pop();
-  const key = cell_as_text( key_cell );
-  const val = inox_cell_to_js( val_cell );
-  const obj = is_a_proxy( obj_cell ) ? proxied_object_by_id( value_of( obj_cell ) )
-                                     : inox_cell_to_js( obj_cell );
-  if( obj != null ){ obj[ key ] = val; }
-}
-primitive( "js.set", primitive_js_set );
+/**/ function primitive_js_set(){
+  /**/ const val_cell = pop();
+  /**/ const key_cell = pop();
+  /**/ const obj_cell = pop();
+  /**/ const key = cell_as_text( key_cell );
+  /**/ const val = inox_cell_to_js( val_cell );
+  /**/ const obj = is_a_proxy( obj_cell ) ? proxied_object_by_id( value_of( obj_cell ) )
+                                     /**/ : inox_cell_to_js( obj_cell );
+  /**/ if( obj != null ){ obj[ key ] = val; }
+/**/ }
+/**/ primitive( "js.set", primitive_js_set );
 
 /*
  *  js.call ( argN ... arg1 fn arity -- result )
@@ -21213,80 +21218,80 @@ primitive( "js.set", primitive_js_set );
  *    "path" js.require >p
  *    "a" "b"  $p "join" js.get   2 js.call   out "\n" out
  */
-function primitive_js_call(){
-  const arity = pop_integer();
-  const fn_cell = pop();
-  let fn : any = is_a_proxy( fn_cell ) ? proxied_object_by_id( value_of( fn_cell ) )
-                                        : inox_cell_to_js( fn_cell );
+/**/ function primitive_js_call(){
+  /**/ const arity = pop_integer();
+  /**/ const fn_cell = pop();
+  /**/ let fn : any = is_a_proxy( fn_cell ) ? proxied_object_by_id( value_of( fn_cell ) )
+                                        /**/ : inox_cell_to_js( fn_cell );
 
-  const js_args : any[] = [];
-  for( let i = 0; i < arity; i++ ){
+  /**/ const js_args : any[] = [];
+  /**/ for( let i = 0; i < arity; i++ ){
     // stack has ... arg0 arg1 ... argN-1   (top was arity, now top is argN-1)
     // unshift to restore original order
-    js_args.unshift( inox_cell_to_js( pop() ) );
-  }
+    /**/ js_args.unshift( inox_cell_to_js( pop() ) );
+  /**/ }
 
-  let result : any;
-  try {
-    if( typeof fn === "function" ){
-      result = fn.apply( undefined, js_args );
-    } else {
-      result = undefined;
-    }
-  } catch( e ){
-    result = { "js-call-error": String( e ) };
-  }
-  js_value_to_inox( result );
-}
-primitive( "js.call", primitive_js_call );
+  /**/ let result : any;
+  /**/ try {
+    /**/ if( typeof fn === "function" ){
+      /**/ result = fn.apply( undefined, js_args );
+    /**/ } else {
+      /**/ result = undefined;
+    /**/ }
+  /**/ } catch( e ){
+    /**/ result = { "js-call-error": String( e ) };
+  /**/ }
+  /**/ js_value_to_inox( result );
+/**/ }
+/**/ primitive( "js.call", primitive_js_call );
 
 /*
  *  js.new ( ctor arg1 ... argN arity -- instance )
  *  new ctor( arg1, ..., argN )
  */
-function primitive_js_new(){
-  const arity = pop_integer();
-  const ctor_cell = pop();
-  let ctor : any = is_a_proxy( ctor_cell ) ? proxied_object_by_id( value_of( ctor_cell ) )
-                                            : inox_cell_to_js( ctor_cell );
+/**/ function primitive_js_new(){
+  /**/ const arity = pop_integer();
+  /**/ const ctor_cell = pop();
+  /**/ let ctor : any = is_a_proxy( ctor_cell ) ? proxied_object_by_id( value_of( ctor_cell ) )
+                                            /**/ : inox_cell_to_js( ctor_cell );
 
-  const js_args : any[] = [];
-  for( let i = 0; i < arity; i++ ){
-    js_args.unshift( inox_cell_to_js( pop() ) );
-  }
+  /**/ const js_args : any[] = [];
+  /**/ for( let i = 0; i < arity; i++ ){
+    /**/ js_args.unshift( inox_cell_to_js( pop() ) );
+  /**/ }
 
-  let result : any;
-  try {
-    if( typeof ctor === "function" ){
-      result = new ( ctor.bind.apply( ctor, [null].concat( js_args ) ) );
+  /**/ let result : any;
+  /**/ try {
+    /**/ if( typeof ctor === "function" ){
+      /**/ result = new ( ctor.bind.apply( ctor, [null].concat( js_args ) ) );
       // or: result = new ctor( ...js_args ); but spread may be ok
-    } else {
-      result = undefined;
-    }
-  } catch( e ){
-    result = { "js-new-error": String( e ) };
-  }
-  js_value_to_inox( result );
-}
-primitive( "js.new", primitive_js_new );
+    /**/ } else {
+      /**/ result = undefined;
+    /**/ }
+  /**/ } catch( e ){
+    /**/ result = { "js-new-error": String( e ) };
+  /**/ }
+  /**/ js_value_to_inox( result );
+/**/ }
+/**/ primitive( "js.new", primitive_js_new );
 
 /*
  *  js.to-text ( val -- text )
  *  Best effort stringification (JSON for objects when possible).
  */
-function primitive_js_to_text(){
-  const c = TOS;  // peek
-  let s : string;
-  if( is_a_proxy( c ) ){
-    const o = proxied_object_by_id( value_of( c ) );
-    try { s = JSON.stringify( o ); } catch { s = String( o ); }
-  } else {
-    s = cell_as_text( c );  // fallback, may be the printed form
-  }
-  clear_top();
-  push_text( s );
-}
-primitive( "js.to-text", primitive_js_to_text );
+/**/ function primitive_js_to_text(){
+  /**/ const c = TOS;  // peek
+  /**/ let s : string;
+  /**/ if( is_a_proxy( c ) ){
+    /**/ const o = proxied_object_by_id( value_of( c ) );
+    /**/ try { s = JSON.stringify( o ); } catch { s = String( o ); }
+  /**/ } else {
+    /**/ s = cell_as_text( c );  // fallback, may be the printed form
+  /**/ }
+  /**/ clear_top();
+  /**/ push_text( s );
+/**/ }
+/**/ primitive( "js.to-text", primitive_js_to_text );
 
 
 /*
@@ -25001,7 +25006,7 @@ function primitive_eval(){
         // .xx: ... yy: ... ; keyword method call
         if( teq( tat( parse_name, 0 ), "." ) ){
           // Restore target from control stack
-          eval_do_machine_code( tag_from_control )
+          eval_do_machine_code( tag_from_control );
           eval_do_tag_literal( tcut( parse_name, 1 ) );
           eval_do_machine_code( tag_run_method );
 

@@ -51,5 +51,16 @@ try{
  assert.ok(cpp.includes('#define set_top_integer( n, v ) set_top( type_integer, n, v )'));
  assert.ok(cpp.includes('extern Tag tag_debug_info;'));
  assert.doesNotMatch(cpp,/^\s*auto_buf \+=/m);
+ // Shared primitive registration and native type contracts.
+ assert.match(cpp,/^\/\/ postponed: primitive\( "class", primitive_class_of \);$/m);
+ assert.match(cpp,/^\/\/ postponed: primitive\( "queue.dequeue", primitive_queue_pull \);$/m);
+ assert.ok(cpp.includes('static Cell dereference_top( void ){'));
+ assert.match(cpp,/^\s*Float f;$/m);
+ assert.match(cpp,/^\s*if\( unpack_name\( info \) == tag_scope_open \)\{/m);
+ assert.match(cpp,/^\s*eval_do_machine_code\( tag_from_control \);$/m);
+ for(const name of ['eval','require','global','get','set','call','new','to-text']){
+   assert.match(cpp,new RegExp('^ *//ts/ +primitive\\( "js\\.'+name+'",','m'));
+   assert.doesNotMatch(cpp,new RegExp('^\\s*primitive\\( "js\\.'+name+'",','m'));
+ }
  console.log('Target generation, shared syntax and REPL separation: PASS (native compilation not asserted)');
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}
