@@ -9549,6 +9549,18 @@ primitive( "a-primitive?", primitive_is_a_primitive );
  *  return - jump to return address
  */
 
+// 2026-12-12 — GPT-6.2 under JHR, #5/#33.
+// Keep tag initialization at its original location, after the VM has booted.
+//c/ extern Tag tag_forget_it;
+//c/ extern Tag tag_forget_locals;
+//c/ extern Tag tag_forget_parameters;
+//c/ void primitive_forget_it( void );
+//c/ void primitive_forget_locals( void );
+//c/ void primitive_forget_parameters( void );
+//c/ void primitive_forget_control( void );
+//c/ static boolean reserve_actor_stack( boolean, Length );
+//c/ void primitive_vm_raise( void );
+
 function primitive_return(){
 // primitive "return" is jump to return address. Eqv R> IP!
   // ToDo: this should be primitive 0
@@ -15256,7 +15268,8 @@ primitive( "with?", primitive_is_with );
  *  forget-parameters - internal, return from function with parameters
  */
 
-const tag_forget_parameters = tag( "forget-parameters" );
+/**/ const tag_forget_parameters = tag( "forget-parameters" );
+//c/ Tag tag_forget_parameters = tag( "forget-parameters" );
 const tag_rest  = tag( "rest" );
 
 function primitive_forget_parameters(){
@@ -16688,7 +16701,7 @@ primitive( "control-stack-limit", primitive_control_stack_limit );
 // Explicit safe-point reservation. Actor owns the backing area, registers
 // are borrowed cursors. Preserve the header and move only live Cells.
 // A borrowed/aliased physical stack cannot be silently relocated.
-function reserve_actor_stack( control : boolean, spare : number ) : boolean {
+function reserve_actor_stack( control : boolean, spare : Length ) : boolean {
   const slot = ACTOR + ( control ? 2 : 1 ) * ONE;
   const base = control ? ACTOR_control_stack : ACTOR_data_stack;
   const limit = control ? ACTOR_control_stack_limit : ACTOR_data_stack_limit;
@@ -17849,7 +17862,8 @@ primitive( "forget-locals", primitive_forget_locals );
  *  with-locals - prepare the control stack to handle local variables
  */
 
-const tag_forget_locals = tag( "forget-locals" );
+/**/ const tag_forget_locals = tag( "forget-locals" );
+//c/ Tag tag_forget_locals = tag( "forget-locals" );
 
 // Cannot initialize here in C++, see init_globals()
 let forget_locals_definition = 0;
@@ -17899,7 +17913,8 @@ primitive( "forget-it", primitive_forget_it );
  */
 
 const tag_with_it   = tag( "with-it" );
-const tag_forget_it = tag( "forget-it" );
+/**/ const tag_forget_it = tag( "forget-it" );
+//c/ Tag tag_forget_it = tag( "forget-it" );
 
 // See init_globals() where this definition is set
 let forget_it_definition = 0;
