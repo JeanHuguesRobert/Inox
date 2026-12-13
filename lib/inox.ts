@@ -232,6 +232,8 @@ static int write( int fd, const void* buf, int count ){
   #include <sys/ioctl.h>
   #ifdef INOX_NATIVE_ARENA
     #include <sys/mman.h>
+    #include "../lib/native-host-events.hpp"
+    #include "../lib/native-tcp.hpp"
   #endif
 #endif
 
@@ -1796,6 +1798,9 @@ static bool trace_const_c_str( const char* msg ){
 
 /**/ let bootstrapping         = true;
 //c/ static bool bootstrapping = true;
+//c/ static int native_exit_status = 0;
+//c/ static int native_script_argc = 0;
+//c/ static char** native_script_argv = nullptr;
 // #2026: This was added in 2026:
 //c/ // delayed free debug (nestable, for allocator diagnostics)
 //c/ static int debug_delayed_free_depth = 0;
@@ -9804,7 +9809,7 @@ primitive( "return-unless", primitive_return_unless );
 
 
 function trace_context( msg : TxtC ){
-  let auto_ = "";
+  let auto_ = S();
   if( tsome( msg ) ){
     auto_ = S() + NL + msg;
   }
@@ -10603,6 +10608,7 @@ primitive( "clear-control", primitive_clear_control );
  */
 
 function FATAL( message : TxtC ) : boolean {
+  //c/ native_exit_status = 1;
   debugger;
   // Simplified version during bootstrap
   if( bootstrapping ){
@@ -13873,25 +13879,25 @@ function checked_int_is_greater_or_equal_to_0(){
 static void checked_int_is_greater_than(){
   int a, b;
   check_int_parameters( &a, &b );
-  push_boolean( a > b );
+  set_top_boolean( tag_boolean, a > b ? 1 : 0 );
 }
 
 static void checked_int_is_less_than(){
   int a, b;
   check_int_parameters( &a, &b );
-  push_boolean( a < b );
+  set_top_boolean( tag_boolean, a < b ? 1 : 0 );
 }
 
 static void checked_int_is_greater_or_equal(){
   int a, b;
   check_int_parameters( &a, &b );
-  push_boolean( a >= b );
+  set_top_boolean( tag_boolean, a >= b ? 1 : 0 );
 }
 
 static void checked_int_is_less_or_equal(){
   int a, b;
   check_int_parameters( &a, &b );
-  push_boolean( a <= b );
+  set_top_boolean( tag_boolean, a <= b ? 1 : 0 );
 }
 
 
@@ -20962,6 +20968,7 @@ function primitive_exit(){
   /**/   if( TOS ) { try { drop(); } catch(ee){} }
   /**/ }
   /**/ if( typeof process !== "undefined" && process.exit ){ process.exit( code ); }
+  //c/ if( !data_stack_is_empty() && type_of(TOS)==type_integer )code = pop_integer();
   //c/ exit( (int) code );
 }
 primitive( "exit", primitive_exit );
@@ -20985,7 +20992,16 @@ function primitive_read_line(){
   /**/   if( ch !== "\r" ){ line += ch; }
   /**/ }
   /**/ push_text( line );
-  //c/ // ToDo: C++ getline from stdin
+  /*c{
+    Text line;
+    int ch;
+    while( (ch = fgetc(stdin)) != EOF && ch != '\n' ){
+      if( ch == 0 ){ FATAL("read-line: embedded NUL"); return; }
+      if( ch != '\r' )line += (char)ch;
+    }
+    if( ferror(stdin) ){ FATAL("read-line failed"); return; }
+    push_text( line );
+  }*/
 }
 primitive( "read-line", primitive_read_line );
 
@@ -21005,7 +21021,18 @@ function primitive_read_all(){
   /**/   data += Buffer.from( buf.buffer, 0, n ).toString( "utf8" );
   /**/ }
   /**/ push_text( data );
-  //c/ // ToDo: C++ read all of stdin
+  /*c{
+    Text data;
+    char buf[4097];
+    size_t n;
+    while( (n = fread(buf,1,4096,stdin)) != 0 ){
+      if( memchr(buf,0,n) ){ FATAL("read-all: embedded NUL"); return; }
+      buf[n] = 0;
+      data += buf;
+    }
+    if( ferror(stdin) ){ FATAL("read-all failed"); return; }
+    push_text( data );
+  }*/
 }
 primitive( "read-all", primitive_read_all );
 
@@ -21021,7 +21048,7 @@ function primitive_arg_count(){
   /**/              : ( ( typeof process !== "undefined" && process.argv ) ? process.argv.slice( 2 ) : [] );
   /**/   push_integer( args.length );
   /**/ }
-  //c/ push_integer( 0 );
+  //c/ push_integer( native_script_argc );
 }
 primitive( "arg-count", primitive_arg_count );
 
@@ -21032,7 +21059,7 @@ function primitive_arg(){
   /**/              : ( ( typeof process !== "undefined" && process.argv ) ? process.argv.slice( 2 ) : [] );
   /**/   push_text( ( n >= 0 && n < args.length ) ? args[ n ] : "" );
   /**/ }
-  //c/ push_text( "" );
+  //c/ push_text( n >= 0 && n < native_script_argc ? native_script_argv[n] : "" );
 }
 primitive( "arg", primitive_arg );
 
@@ -21165,7 +21192,7 @@ function primitive_getenv(){
   /**/   const v = ( typeof process !== "undefined" && process.env ) ? ( process.env[ auto_name ] || "" ) : "";
   /**/   push_text( v );
   /**/ }
-  //c/ push_text( "" );
+  //c/ const char* v = getenv( auto_name.c_str() ); push_text( v ? v : "" );
 }
 primitive( "getenv", primitive_getenv );
 
@@ -22976,9 +23003,8 @@ function text_is_integer( buf : ConstText ) : boolean {
 
 
 function primitive_text_is_integer(){
-  de&&mand_cell_type( TOS, tag_text );
-  const auto_ = cell_as_text( TOS );
-  clear_top();
+  de&&mand_text_cell( TOS );
+  const auto_ = pop_as_text();
   push_boolean( text_is_integer( auto_ ) );
   set_tos_name( tag_is_integer );
 }
@@ -23019,9 +23045,8 @@ function integer_from_text( buf : ConstText ) : Value {
 
 
 function primitive_text_as_integer(){
-  de&&mand_cell_type( TOS, tag_text );
-  const auto_ = cell_as_text( TOS );
-  clear_top();
+  de&&mand_text_cell( TOS );
+  const auto_ = pop_as_text();
   /*ts{*/
     const parsed = parseInt( auto_ );
     if( isNaN( parsed ) ){
@@ -23032,10 +23057,13 @@ function primitive_text_as_integer(){
     }
   /*}*/
   /*c{
-    if( ! text_is_integer( auto_ ) ){
+    char* end = nullptr;
+    errno = 0;
+    long parsed = strtol(auto_.c_str(), &end, 10);
+    if( end == auto_.c_str() || errno == ERANGE || parsed < INT32_MIN || parsed > INT32_MAX ){
       push_tag( tag_NaN );
     } else {
-      push_integer( integer_from_text( auto_ ) );
+      push_integer( (i32)parsed );
       set_tos_name( tag_parse_integer );
     }
   }*/
@@ -26066,6 +26094,94 @@ function primitive_source(){
  *  Load the standard library and run the smoke test if appropriate.
  */
 
+/*c{
+#ifdef INOX_NATIVE_ARENA
+// The backend owns host registrations only. All task state belongs to L9.
+static inox_native::HostEvents<> native_host_events;
+static inox_native::TcpSockets<> native_tcp;
+static void primitive_tcp_listen(){
+  push_integer(native_tcp.listen_local(pop_integer()));
+}
+static void primitive_tcp_port(){
+  push_integer(native_tcp.port(pop_integer()));
+}
+static void primitive_tcp_accept(){
+  push_integer(native_tcp.accept(pop_integer()));
+}
+static void primitive_tcp_read(){
+  char buf[4097];
+  int n=native_tcp.read_text(pop_integer(),buf);
+  push_integer(n);
+  push_text(buf);
+}
+static void primitive_tcp_write(){
+  int handle=pop_integer();
+  Text data=pop_as_text();
+  push_integer(native_tcp.write_text(handle,data.c_str()));
+}
+static void primitive_tcp_watch(){
+  int interests=pop_integer();
+  int handle=pop_integer();
+  push_integer(native_tcp.watch(handle,interests,native_host_events));
+}
+static void primitive_tcp_close(){
+  push_boolean(native_tcp.close(pop_integer(),native_host_events));
+}
+
+static bool native_host_requested(){
+  char* flag = getenv("INOX_NATIVE_HOST_EVENTS");
+  return flag && strcmp(flag,"1")==0;
+}
+static void primitive_host_timer(){
+  push_integer( native_host_events.timer( pop_integer() ) );
+}
+static void primitive_host_claim_event(){
+  push_boolean( native_host_events.claim( pop_integer() ) );
+}
+static void primitive_host_cancel_event(){
+  push_boolean( native_host_events.cancel( pop_integer() ) );
+}
+static void primitive_host_watch_fd(){
+  int interests = pop_integer();
+  int fd = pop_integer();
+  if( interests <= 0 || interests > SHRT_MAX ){ push_integer(0); return; }
+  push_integer( native_host_events.watch(fd,(short)interests) );
+}
+static void primitive_host_step_event(){
+  bool idle = pop_boolean();
+  inox_native::HostEvents<>::Event event;
+  auto result = native_host_events.step(idle,event);
+  if( result == inox_native::HostEvents<>::Step::error ){
+    FATAL("native host poll failed");
+    return;
+  }
+  push_integer(event.id);
+  push_boolean(event.failed);
+  if( event.id && event.kind == inox_native::HostEvents<>::Kind::readiness ){
+    push_integer(event.flags);
+  }else{
+    reset(push());
+  }
+}
+static void native_host_register_primitives(){
+  // Registration occurs only from init_globals, never at static init.
+  primitive("host-timer", primitive_host_timer);
+  primitive("host-claim-event", primitive_host_claim_event);
+  primitive("host-cancel-event", primitive_host_cancel_event);
+  primitive("host-watch-fd", primitive_host_watch_fd);
+  primitive("host-step-event", primitive_host_step_event);
+  primitive("tcp-listen-local", primitive_tcp_listen);
+  primitive("tcp-port", primitive_tcp_port);
+  primitive("tcp-accept-once", primitive_tcp_accept);
+  primitive("tcp-read-once", primitive_tcp_read);
+  primitive("tcp-write-once", primitive_tcp_write);
+  primitive("tcp-watch", primitive_tcp_watch);
+  primitive("tcp-close", primitive_tcp_close);
+
+}
+#endif
+}*/
+
 function bootstrap(){
   /**/ try{
   eval_file( "bootstrap.nox" );
@@ -26131,6 +26247,10 @@ function bootstrap(){
   // succ, min, factorial, etc.) composed from existing primitives. See
   // the file header for the design rule. Only in full (WITH_L9) mode.
   eval_file( "stdlib.nox" );
+  //c/ #ifdef INOX_NATIVE_ARENA
+  //c/ if( native_host_requested() )eval_file( "l9-native-host.nox" );
+  //c/ if( native_host_requested() )eval_file( "l9-native-tcp.nox" );
+  //c/ #endif
   // Smoke test loading is opt-in (set INOX_SMOKE=1) — smoke.nox contains
   // many tests that exercise verbs not yet defined, and surfaces test
   // scaffolding issues unrelated to runtime correctness. Re-enable when
@@ -26177,6 +26297,9 @@ static void init_globals(){
   primitive( "debug-delay-frees", primitive_debug_delay_frees );
   primitive( "debug-flush-frees", primitive_debug_flush_frees );
 
+  //c/ #ifdef INOX_NATIVE_ARENA
+  //c/ if( native_host_requested() )native_host_register_primitives();
+  //c/ #endif
   bootstrap();
 
   time_started = now();
@@ -26448,6 +26571,75 @@ static void TODO( const char* message ){
 // }
 
 
+// One-shot CLI expressions compile to a process-local verb, like TS.
+// Explicit definitions and comments retain the existing evaluation path.
+static Text native_cli_eval_source( const char* source ){
+  Text program = S() + "~~\n" + source;
+  tokenizer_restart( program );
+  bool has_code = false;
+  Text last_word;
+  Text body = "  ";
+  size_t cursor = 0;
+  size_t length = strlen(source);
+  while( true ){
+    next_token();
+    if( token_type == token_type_eof || token_type == token_type_error )break;
+    if( token_type == token_type_word && teq(token_text,"to") )return program;
+    if( token_type == token_type_text ){
+      size_t start = toker_start_index >= 3 ? (size_t)(toker_start_index-3) : 0;
+      size_t end = toker_next_index >= 3 ? (size_t)(toker_next_index-3) : 0;
+      while( cursor < start && cursor < length ){
+        char ch = source[cursor++];
+        body += ch;
+        if( ch == '\n' )body += "  ";
+      }
+      while( cursor < end && cursor < length )body += source[cursor++];
+    }
+    if( token_type != token_type_comment && token_type != token_comment_multiline
+      && token_type != token_type_indentation ){
+      has_code = true;
+      last_word = token_type == token_type_word ? token_text : no_text;
+    }
+  }
+  if( !has_code )return program;
+  while( cursor < length ){
+    char ch = source[cursor++];
+    body += ch;
+    if( ch == '\n' )body += "  ";
+  }
+  Text verb_name = "cli-eval-expression";
+  while( verb_exists(verb_name) || strstr(source,verb_name.c_str()) )verb_name += "-";
+  return S() + "~~\nto " + verb_name + "\n" + body
+    + (teq(last_word,".") ? "" : "\n  .") + "\n" + verb_name;
+}
+
+static int native_cli_run( const char* source, const char* filename, bool expression ){
+  current_eval_file = tag(filename);
+  debug_info_file = current_eval_file;
+  Text program = expression ? native_cli_eval_source(source) : Text(source);
+  current_eval_content = program;
+  processor( "{}", "{}", program );
+  return native_exit_status;
+}
+
+static int native_cli_file( const char* filename ){
+  FILE* file = fopen(filename,"rb");
+  if( !file ){ fprintf(stderr,"Cannot open %s\n",filename); return 1; }
+  Text source;
+  char buf[4097];
+  size_t n;
+  bool valid = true;
+  while( (n = fread(buf,1,4096,file)) != 0 ){
+    if( memchr(buf,0,n) ){ valid = false; break; }
+    buf[n]=0;
+    source += buf;
+  }
+  if( ferror(file) )valid=false;
+  fclose(file);
+  if( !valid ){ fprintf(stderr,"Cannot read text file %s\n",filename); return 1; }
+  return native_cli_run(source.c_str(),filename,false);
+}
+
 static int repl(){
   char* line;
   while( true ){
@@ -26464,7 +26656,28 @@ static int repl(){
 
 
 int main( int argc, char* argv[] ){
+  if( argc > 1 ){
+    if( strcmp(argv[1],"--help")==0 || strcmp(argv[1],"-h")==0 ){
+      printf("Inox native: inox [-e CODE | FILE] [ARGS...]\n");
+      return 0;
+    }
+    if( strcmp(argv[1],"-e")==0 || strcmp(argv[1],"--eval")==0 ){
+      if( argc < 3 ){ fprintf(stderr,"Missing expression\n"); return 2; }
+      native_script_argc = argc - 3;
+      native_script_argv = argv + 3;
+      init_globals();
+      if(native_exit_status)return native_exit_status;
+      return native_cli_run(argv[2],"-e",true);
+    }
+    if( argv[1][0]=='-' ){ fprintf(stderr,"Unknown option %s\n",argv[1]); return 2; }
+    native_script_argc = argc - 2;
+    native_script_argv = argv + 2;
+    init_globals();
+    if(native_exit_status)return native_exit_status;
+    return native_cli_file(argv[1]);
+  }
   init_globals();
+  if(native_exit_status)return native_exit_status;
   // ToDo: fill some global ENV object
   // ToDo: ? push ENV object & arguments onto the data stack
   // Display some speed info

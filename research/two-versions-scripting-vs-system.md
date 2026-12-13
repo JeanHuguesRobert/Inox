@@ -202,3 +202,106 @@ Distinguish the scripting/system-programming language layers from the implementa
 The shared semantic contract should distinguish by-value graph conversion, opaque local host reference and remote Stage reference; import/capability identity and lifecycle remain explicit, with no serialized native pointer or ambient authority. A local FFI call and potentially suspending remote invocation need not have the same implementation or cost. For numeric and dense-buffer interop preserve type/value, ownership and layout explicitly; do not assume every value must traverse a per-element proxy.
 
 Proposed acceptance sequence: retain historical reference while JS runner gains differential coverage; make small host-interop fixtures (scalar, opaque identity, bounded buffer, error, callback), implement the JS profile directly, restore native C++ through #5 then exercise equivalent portable tests through minimal explicit adapters. No premature rewrite of C++ independent of its recovery plan; no removal of TS, new ABI, implementation mandate or order change. Attribution: Principal's direction; engineering options elaborated by GPT-6.2.
+
+### Native Linux event adapter — Reality Test, 2026-12-13
+
+The earlier native compilation failure is historical: b278dfc restores the
+Linux ARM64 arena, strict compilation, link and minimal bootstrap. The next
+local candidate restores a bounded synchronous CLI and connects an actual
+POSIX poll backend to the existing cooperative L9 scheduler, without a second
+scheduler, native stack switching, threads, or additional library dependency.
+
+The four native binary comparison primitives previously left their first
+operand below the result. Fixing their stack effect restores l9 task lookup
+(0|1|0 stack-depth probe), root identity and Task.wait on a child returning 42.
+The wait-of-other-task identity guard is unchanged.
+
+Opt-in Linux experiment (run from the repository root, after build):
+    npm run build
+    node builds/inox.js --build-targets
+    g++ -std=c++17 -O0 builds/inox.cpp -o /tmp/inox-native
+    INOX_WITH_L9=1 INOX_NATIVE_HOST_EVENTS=1 /tmp/inox-native -e '10 l9 .sleep 42 out'
+
+The generated C++ now includes ../lib/native-host-events.hpp; keep the lib
+tree alongside builds. lib/l9-native-host.nox installs the same L9 host
+step/timer/claim/cancel hooks as the JS adapter. A native host step is
+nonblocking when runnable work exists, and blocks only at the idle boundary
+with claimed pending sources. It delivers one typed event at a time; the
+existing scheduler owns task continuation state. Timer results are void,
+fd results are raw poll revents. The experimental registration word
+host-watch-fd takes ( fd interests -- id ), with 0 indicating failure.
+The id is one-shot and is not the descriptor or an actor identity.
+The host owns a CLOEXEC duplicate until readiness/cancellation; cancel before
+closing the original handle. Readiness is not consumption or completion of
+I/O; nonblocking read/write and rearming remain separate operations.
+
+Reality Test: two actors wait on different inherited descriptors; a third
+runs before any external byte is sent. The parent then makes B readable,
+waits for B's output, and makes A readable. Output ABR1b1a, exit 0.
+A separate real-pipe probe observed Linux process state S in
+poll_schedule_timeout.constprop.0 and zero CPU-tick delta over 250 ms idle.
+No performance extrapolation. Timers, scoped timeout, cancellation, early
+events and one-shot claim behavior are also tested.
+
+Reproduce with node scripts/test-native-bootstrap.js after npm run build:
+4 bootstrap, 14 CLI, 12 L9/host tests pass. The isolated backend suite
+experiments/native-host-events.test.cpp passes 9/9 with -Wall -Wextra
+-Werror and under UBSan. TS reference: CLI 30/30, actor stacks 8/8,
+L9 22/22, floats 8/8. This is a local candidate, not full parity.
+Known debt: stdlib array.set diagnostic, native boolean-vs-integer false
+representation to investigate, proxy warnings, direct REPL expressions,
+native file and socket I/O, full L9 conformance, explicit async CLI and
+general host capability/lifecycle contract. No Micro ABI decision.
+
+### Native TCP and HTTP — Reality Test, 2026-12-13
+
+The Linux host-event profile now includes a bounded, nonblocking TCP text
+transport (lib/native-tcp.hpp), and a generic server written in Inox
+(lib/l9-native-tcp.nox). The native layer supplies socket operations;
+the .nox layer owns retries, partial writes, waits, actor creation and
+connection cleanup. TCP handles are monotone process-local identities,
+not raw file descriptors. A managed close invalidates the associated
+one-shot waits by socket identity and wakes claimed observers with failure,
+without invalidating raw fd waits that may refer to another open description.
+
+The initial profile listens only on 127.0.0.1. Port 0 is ephemeral.
+The example entry points accept PORT COUNT; count 0 means no accept-count
+limit. Each accepted connection receives a child Task with deferred close.
+The generic interface is (listener count handler --), where handler receives
+the socket. On a per-connection exception, the handler is isolated and its
+socket released; no error logging policy is yet defined. Socket and event
+tables default to 64 slots each. These are experimental fixed limits, not
+an AbstractInox restriction. No long-running retention/backpressure policy
+for the parent's completed-child history has been established.
+
+    npm run build
+    node builds/inox.js --build-targets
+    g++ -std=c++17 -O0 builds/inox.cpp -o /tmp/inox-native
+    INOX_WITH_L9=1 INOX_NATIVE_HOST_EVENTS=1 /tmp/inox-native examples/http-server.nox 8080 0
+    curl http://127.0.0.1:8080/
+
+Use examples/tcp-echo.nox for the echo service, with the same arguments.
+The HTTP example supports a bounded request header (8192 bytes), one
+request per connection, GET /, 404, 405 and 431 responses, and a byte-counted
+Content-Length. It is an illustrative text protocol handler, not a complete
+HTTP implementation: no general parsing, binary payloads, request bodies,
+keep-alive, TLS or per-client deadline. An initial example deliberately
+retains a local-only bind. No public deployment or network authority expansion.
+
+Tests: node scripts/test-native-bootstrap.js after npm run build.
+4 bootstrap + 16 CLI + 12 L9/host + 4 TCP/HTTP scenario groups pass.
+The latter cover two concurrent echo clients, 15000 bytes, rearm/EOF;
+a fragmented HTTP request while another client completes, 200/404/405/431
+and exact byte lengths; a custom handler writes 12000 bytes (crosses the
+4096-byte native send cap); three invalid arguments cases. Actual curl
+against an ephemeral local port returns 200 with Hello from Inox, both
+processes exit 0. Isolated backend suite 10/10 with -Werror and UBSan.
+Reference TS CLI30/30, actor8/8, L9 22/22, floats8/8 and targeted integer
+conversion stack-effect probe pass. The latter fixes legacy text-to-integer
+and integer? assertion (class tag was mistaken for a type) and consumption
+of the operand. Native text parsing now uses strtol with signed 32-bit bounds;
+this is not a full cross-runtime numeric parsing equivalence claim.
+Known debt: array.set bootstrap diagnostic, proxy warnings, native binary
+I/O, explicit host capabilities, sustained server lifetimes and complete
+L9 conformance. The evidence supports a native event-driven server prototype,
+not an optimized or production-grade HTTP service.

@@ -1,0 +1,42 @@
+~~ Minimal HTTP/1.1 GET example: one request per connection, then close.
+~~ Only text; bounded headers; no request body, persistence or TLS.
+to http-response
+  >client >body >status
+  "HTTP/1.1 " $status & "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " &
+  $body text.length & "\r\nConnection: close\r\n\r\n" & $body &
+  $client tcp-write-all.
+
+to http-dispatch
+  >request >client
+  if: ( "GET / HTTP/1.1\r\n" $request text.start-with? ) then: {
+    "200 OK" "Hello from Inox\n" $client http-response
+  } else: {
+    if: ( "GET " $request text.start-with? ) then: {
+      "404 Not Found" "Not found\n" $client http-response
+    } else: {
+      "405 Method Not Allowed" "GET only\n" $client http-response
+    };
+  };.
+
+to http-client
+  >client
+  $client tcp-read >chunk
+  $chunk >request
+  while: { $chunk text.some? "\r\n\r\n" $request text.find nothing? and $request text.length 8192 <= and } do: {
+    $client tcp-read >chunk!
+    $request $chunk & >request!
+  };
+  return-if( $chunk text.none? )
+  if: ( $request text.length 8192 > ) then: {
+    "431 Request Header Fields Too Large" "Headers too large\n" $client http-response
+  } else: {
+    $client $request http-dispatch
+  };.
+
+to main
+  tcp-server-args >count >port
+  $port tcp-listen-local >listener
+  if: ( $listener 0 < ) then: { /tcp-listen-failed raise };
+  $listener tcp-port out "\n" out
+  $listener $count { http-client } tcp-serve.
+main

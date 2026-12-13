@@ -1,0 +1,18 @@
+~~ Generic TCP server example: echo text until EOF.
+~~ Usage: inox-native examples/tcp-echo.nox PORT COUNT
+~~ PORT=0 chooses an ephemeral loopback port, COUNT=0 serves indefinitely.
+to echo-client
+  >client
+  $client tcp-read >chunk
+  while: { $chunk text.some? } do: {
+    $chunk $client tcp-write-all
+    $client tcp-read >chunk!
+  };.
+
+to main
+  tcp-server-args >count >port
+  $port tcp-listen-local >listener
+  if: ( $listener 0 < ) then: { /tcp-listen-failed raise };
+  $listener tcp-port out "\n" out
+  $listener $count { echo-client } tcp-serve.
+main

@@ -1,0 +1,17 @@
+~~ #33/#42: Linux native host adapter, explicit opt-in via INOX_NATIVE_HOST_EVENTS=1.
+~~ No second scheduler. A host step returns one typed event at an L9 boundary.
+
+to host-step-adapter
+  host-step-event >value >failed >id
+  if: ( $id 0 = ) then: { false } else: {
+    $id $failed $value l9-host-deliver true
+  };.
+
+to host-install
+  { host-step-adapter } l9-host-step-hook!
+  { host-timer } l9-host-timer-hook!
+  { host-cancel-event } l9-host-cancel-hook!
+  { host-claim-event } l9-host-claim-hook!
+  true l9-host-enabled?!.
+
+host-install

@@ -1,0 +1,75 @@
+~~ Linux TCP text transport over L9 host events.
+~~ Native status: -1 error, -2 would-block, -3 embedded NUL, 0 EOF (read).
+~~ Socket handles are process-local; they are not file descriptor numbers.
+~~ POLLIN=1, POLLOUT=4. Readiness is retried, not mistaken for completed I/O.
+to tcp-await
+  tcp-watch >event
+  if: ( $event 0 = ) then: { /tcp-watch-failed raise };
+  $event l9-host-wait drop.
+
+to tcp-accept
+  >listener
+  $listener tcp-accept-once >client
+  while: { $client -2 = } do: {
+    $listener 1 tcp-await
+    $listener tcp-accept-once >client!
+  };
+  if: ( $client 0 <= ) then: { /tcp-accept-failed raise };
+  $client.
+
+~~ ( socket -- text ); empty text denotes EOF, errors raise.
+to tcp-read
+  >socket
+  $socket tcp-read-once >data >n
+  while: { $n -2 = } do: {
+    $socket 1 tcp-await
+    $socket tcp-read-once >data! >n!
+  };
+  if: ( $n 0 < ) then: { /tcp-read-failed raise };
+  $data.
+
+~~ ( text socket -- ); handle partial writes and would-block.
+to tcp-write-all
+  >socket >remaining
+  while: { $remaining text.some? } do: {
+    $remaining $socket tcp-write-once >n
+    if: ( $n 0 > ) then: {
+      $n $remaining text.but >remaining!
+    } else: {
+      if: ( $n -2 not= ) then: { /tcp-write-failed raise };
+      $socket 4 tcp-await
+    };
+  };.
+
+~~ Generic server: ( listener count handler -- ).
+~~ count=0 means unlimited; handler receives the accepted socket.
+~~ The caller transfers ownership of the listener; each child owns its socket.
+~~ A per-connection handler failure must not stop unrelated connections.
+to tcp-serve
+  >handler >count >listener
+  0 >accepted
+  try: {
+    while: { $count 0 = $accepted $count < or } do: {
+      $listener tcp-accept >client
+      { >handler >client
+        try: { $client $handler run } catch: { drop };
+      } $handler $client 2 partial start-task >worker
+      { tcp-close drop } $client 1 partial $worker .defer
+      $accepted ++ >accepted!
+      l9-dispatch-next
+    };
+  } finally: { $listener tcp-close drop };
+  l9 .join drop.
+
+
+~~ Shared example entry arguments: ( -- port count ).
+~~ Require both numeric arguments before creating any listening socket.
+to tcp-server-args
+  0 arg text.as-integer >port
+  1 arg text.as-integer >count
+  if: ( $port type-of /integer not= ) then: { /tcp-invalid-arguments raise };
+  if: ( $count type-of /integer not= ) then: { /tcp-invalid-arguments raise };
+  if: ( $port 0 < ) then: { /tcp-invalid-arguments raise };
+  if: ( $port 65535 > ) then: { /tcp-invalid-arguments raise };
+  if: ( $count 0 < ) then: { /tcp-invalid-arguments raise };
+  $port $count.
