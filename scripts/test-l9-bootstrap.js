@@ -38,6 +38,13 @@ const cases = [
 
   ['text lowercase', '"HeLLo" text.lowercase out', 'hello'],
   ['standalone definition', 'to add_two 2 +. 40 add_two out', '42'],
+  ['array set method consumes receiver, index and value','to p array[] >a data-depth >before 0 42 $a .set 0 $a .get out data-depth $before - out. p','420'],
+  ['array set method updates existing element','to p array[] >a 0 7 $a .set 0 9 $a .set 0 $a .get out $a .length out. p','91'],
+  ['array push method preserves references and stack effect','to p array[] >a data-depth >before "hello" $a .push 42 $a .push 0 $a .get out 1 $a .get out $a .length out data-depth $before - out. p','hello4220'],
+  ['stack push method and LIFO pop','to p stack[] >a data-depth >before 7 $a .push 8 $a .push $a .pop out $a .pop out $a .length out data-depth $before - out. p','8700'],
+  ['list push method and iteration','to p list[] >a data-depth >before 7 $a .push 8 $a .push $a .each{ out } $a .length out data-depth $before - out. p','7820'],
+  ['queue enqueue method and FIFO dequeue','to p queue[] >a data-depth >before 7 $a .enqueue 8 $a .enqueue $a .dequeue out $a .dequeue out $a .length out data-depth $before - out. p','7800'],
+  ['array push method preserves aliases across growth','to p array[] >a $a >alias data-depth >before from: 1 to: 100 do: { ii $a .push }; 0 $alias .get out 99 $alias .get out $alias .length out data-depth $before - out. p','11001000'],
 ];
 
 // The early make.task stub has been removed. Bootstrap must not emit a

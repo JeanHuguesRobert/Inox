@@ -76,11 +76,11 @@ try {
     console.log('PASS CLI error '+args.join(' '));
   }
   console.log('Native CLI: '+(cliCases.length+2)+'/'+(cliCases.length+2));
-  // The known stdlib array.set diagnostic is separate debt. Match it
-  // exactly, never discard arbitrary parser diagnostics.
+  // Full L9 startup must be clean; no suppressed parser diagnostics.
   const l9Env={...env,INOX_WITH_L9:'1',INOX_NATIVE_HOST_EVENTS:'1'};
-  const l9Output=s=>s.replace(/^Parser\. Undefined verb: array\.set at stdlib\.nox:324:15\r?\n/,'');
+  const l9Output=s=>s;
   const l9Cases=[
+    ['array method writes with exact stack effect','to p array[] >a data-depth >before 0 42 $a .set 0 $a .get out data-depth $before - out. p','420'],
     ['l9 stack effect','to p data-depth out "|" out l9 data-depth out "|" out drop data-depth out. p','0|1|0'],
     ['root identity','to p l9 l9 = out. p','1'],
     ['child Task.wait delivers result','to worker 42 l9 .>result!. to p l9 .spawn( worker/ as-verb definition ) >child $child .resume $child l9 .wait out l9 .join drop. p','42'],

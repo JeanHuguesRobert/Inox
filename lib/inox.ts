@@ -152,6 +152,7 @@ see https://en.wikipedia.org/wiki/Virtual_machine
 #include <stdbool.h>
 #include <stdint.h>
 #include <math.h>
+#include "../lib/native-float.hpp"
 using namespace std;
 
 // Windows is not Unix
@@ -3521,27 +3522,12 @@ static Text  extract_line( TxtC, Index );
 /**/ function N( n : number ){ return "" + n; }
 /*c{
   static Text N( int n ){
-    // Copilot generated code
-    static char reversed[ 32 ];
-    char buf[ 32 ];
-    char* ptr = buf;
-    if( n == 0 )return "0";
-    // Use a loop to convert the number to a string
-    if( n < 0 ){
-      *ptr++ = '-';
-      n = -n;
-    }
-    while( n > 0 ){
-      *ptr++ = '0' + (n % 10);
-      n /= 10;
-    }
-    // Reverse the string
-    char* ptr2 = reversed;
-    while( ptr > buf ){
-      *ptr2++ = *--ptr;
-    }
-    *ptr2 = '\0';
-    return reversed;
+    // Use the signed value directly, including INT32_MIN.
+    char buf[32];
+    auto r=std::to_chars(buf,buf+sizeof(buf)-1,n);
+    if(r.ec!=std::errc{})return Text("");
+    *r.ptr=0;
+    return Text(buf);
   }
 }*/
 
@@ -14042,7 +14028,7 @@ function primitive_as_float(){
     f = value_of( TOS );
   }else{
     /**/ f = parseFloat( cell_as_text( TOS ) );
-    //c/ f = (Float) atof( cell_as_text( TOS ).c_str() );
+    //c/ f = inox_native::parse_float( cell_as_text( TOS ).c_str() );
   }
   clear_top();
   set_float( TOS, f );
@@ -14057,9 +14043,9 @@ primitive( "as-float", primitive_as_float );
 function pop_float() : Float {
   const top = pop();
   check_de&&mand_cell_type( top, type_float );
-  const f = cell_float( top );
+  const auto_f = cell_float( top );
   clear( top );
-  return f;
+  return auto_f;
 }
 
 
@@ -14067,7 +14053,7 @@ function primitive_float_as_integer(){
   /**/ const f = pop_float();
   /**/ const i = Math.floor( f );
   //c/ auto  f = pop_float();
-  //c/ auto  i = ( int ) f;
+  //c/ auto  i = inox_native::float_integer(f);
   push_integer( i );
 }
 primitive( "float.as-integer", primitive_float_as_integer );
@@ -14078,70 +14064,10 @@ primitive( "float.as-integer", primitive_float_as_integer );
  */
 
 function float_as_text( f : Float ) : Text {
-
-  /**/ const buf = f.toString();
-
-  /*c{
-    // This is a copilot generated solution, march 23 2023
-    // ToDo: test this
-    char buf[32];  // buffer for result
-
-    // handle special cases: NaN, infinity, zero
-    if ( isnan(f)) {
-      memcpy(buf, "nan", 4 );
-    } else if ( isinf(f)) {
-      if (f > 0) {
-        memcpy(buf, "inf", 4 );
-      } else {
-        memcpy(buf, "-inf", 5);
-      }
-    } else if (f == 0) {
-      memcpy(buf, "0.0", 4 );
-    } else {
-      // handle sign
-      if (f < 0) {
-        buf[0] = '-';
-        f = -f;
-      }
-      // handle integer part
-      int intPart = (int)f;
-      if (intPart == 0) {
-        strcat(buf, "0");
-      } else {
-        char intBuf[16];
-        int idx = 0;
-        while (intPart > 0) {
-          intBuf[idx++] = '0' + (intPart % 10);
-          intPart /= 10;
-        }
-        intBuf[idx] = '\0';
-        for (int i = 0; i < idx / 2; i++) {
-          char tmp = intBuf[i];
-          intBuf[i] = intBuf[idx - 1 - i];
-          intBuf[idx - 1 - i] = tmp;
-        }
-        strcat(buf, intBuf);
-      }
-
-      // handle fractional part
-      float fracPart = f - (float) intPart;
-      if (fracPart != 0) {
-        strcat(buf, ".");
-        char fracBuf[16];
-        int i = 0;
-        while (i < 6 && fracPart != 0) {
-          fracPart *= 10;
-          int digit = (int)fracPart;
-          fracBuf[i++] = (char) ( '0' + digit );
-          fracPart -= (float)digit;
-        }
-        fracBuf[i] = '\0';
-        strcat(buf, fracBuf);
-      }
-    }
-  }*/
-
-  return buf;
+  /**/ return f.toString();
+  //c/ char buf[64];
+  //c/ if( !inox_native::float_text(f,buf) ){ FATAL("float formatting failed"); return Text(""); }
+  //c/ return Text(buf);
 }
 
 

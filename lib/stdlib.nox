@@ -306,7 +306,7 @@ to initialize-stdlib-classes
   empty?/method{ stack.empty? }
   some?/method{ stack.some? }
   peek/method{ stack.peek }
-  push/method{ stack.push }
+  push/method{ swap stack.push }
   pop/method{ stack.pop }
   length/method{ stack.length }
   clear/method{ stack.clear }
@@ -316,19 +316,20 @@ to initialize-stdlib-classes
   empty?/method{ array.empty? }
   some?/method{ array.some? }
   peek/method{ array.peek }
-  push/method{ stack.push }
+  push/method{ swap stack.push }
   pop/method{ stack.pop }
   length/method{ array.length }
   clear/method{ stack.clear }
   get/method{ array.get }
-  set/method{ array.set }
+  ~~ Receiver is on top at method entry, array.put expects (array index value).
+  set/method{ >receiver >value >index $receiver $index $value array.put }
   }
 
   list/class{
   empty?/method{ list.empty? }
   some?/method{ list.some? }
   peek/method{ list.peek }
-  push/method{ stack.push }
+  push/method{ swap stack.push }
   pop/method{ stack.pop }
   length/method{ list.length }
   clear/method{ list.clear }
@@ -337,7 +338,7 @@ to initialize-stdlib-classes
   queue/class{
   empty?/method{ queue.empty? }
   some?/method{ queue.some? }
-  enqueue/method{ queue.enqueue }
+  enqueue/method{ swap queue.enqueue }
   dequeue/method{ queue.dequeue }
   length/method{ queue.length }
   clear/method{ queue.clear }
