@@ -1,0 +1,17 @@
+~~ WebInox experiment: a streaming table vocabulary.
+~~ Input cells are already escaped for the chosen projection.
+~~ out and text.join are the only required host-facing operations.
+to html.table.begin "<table><thead>" out.
+to html.table.body "</thead><tbody>" out.
+to html.table.end "</tbody></table>" out.
+to html.row.begin "<tr>" out.
+to html.row.end "</tr>\n" out.
+to html.head.cell "<th scope=col>" out out "</th>" out.
+to html.cell "<td>" out out "</td>" out.
+
+to md.row.begin "|" out.
+to md.row.end "\n" out.
+to md.cell " " swap text.join " |" text.join out.
+to md.rule.cell " --- |" out.
+to html.link >href >label "<a href='" $href text.join "'>" text.join $label text.join "</a>" text.join.
+to md.link >href >label "[" $label text.join "](" text.join $href text.join ")" text.join.
