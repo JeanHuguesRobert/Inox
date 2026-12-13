@@ -46,7 +46,13 @@ const INOX_HEAP_SIZE = 64 * 1024; // Minimum is 24 bytes
 const INOX_SYMBOL_TABLE_LENGTH = 2048;
 
 /// Rely on malloc/free or use the custom memory manager?
-//c/ #define INOX_USE_MALLOC 1
+/*c{
+#if defined(__linux__) && !defined(__CHEERP__)
+  #define INOX_NATIVE_ARENA 1
+#else
+  #define INOX_USE_MALLOC 1
+#endif
+}*/
 
 
 /* ----------------------------------------------------------------------------
@@ -224,6 +230,9 @@ static int write( int fd, const void* buf, int count ){
   #include <unistd.h>
   #include <fcntl.h>
   #include <sys/ioctl.h>
+  #ifdef INOX_NATIVE_ARENA
+    #include <sys/mman.h>
+  #endif
 #endif
 
 }*/
@@ -1264,7 +1273,7 @@ static Area lean_str_new_from_native(  TxtC str  );
 static TxtC lean_str_as_native(  Area area  );
 static boolean lean_str_eq(  Area area1, Area area2  );
 static Value lean_str_cmp(  Cell cell1, Cell cell2  );
-static Area lean_str_new_from_strcat(  Area area1, Area area2  );
+static Area lean_str_from_strcat(  Area area1, Area area2  );
 static Value lean_str_index(  Cell target, Cell pattern  );
 static Value lean_str_rindex(  Cell target, Cell pattern  );
 static Cell lean_substr(  Cell str, Value start, Value len  );
@@ -1446,7 +1455,7 @@ static boolean mand_integer(  Cell c  );
 static boolean mand_boolean(  Cell c  );
 static boolean mand_verb(  Cell c  );
 static boolean mand_block(  Cell c  );
-static boolean mand_cell_name(  Cell c, Tag n  );
+static boolean mand_named(  Cell c, Tag n  );
 static boolean mand_void_cell(  Cell c  );
 static boolean mand_boolean_cell(  Cell c  );
 static boolean mand_tag_cell(  Cell cell  );
@@ -1763,17 +1772,16 @@ let all_symbol_cells_length = 0;
 
 /*c{
 
-static bool trace( char* msg ){
+static bool trace( const char* msg ){
   if( ! can_log )return true;
-  // 1 is stdout
-  int len = strlen( msg );
-  msg[ len ] = '\n';
-  write( 1, msg, len + 1 );
+  // Never overwrite the terminator of a shared LeanString or a literal.
+  write( 1, msg, strlen( msg ) );
+  write( 1, "\n", 1 );
   return true;
 }
 
 // Hack to avoid a strange recursive call to trace() in C++
-bool trace_c_str( char* msg ){
+bool trace_c_str( const char* msg ){
   return trace( msg );
 }
 
@@ -2046,11 +2054,73 @@ const size_of_value = 4;
 
 // Cell addresses to byte pointers and vice versa, aligned on cell boundaries
 /**/ function to_cell( a_ptr : number  ) : Cell   {  return a_ptr    >> 3;  }
-//c/ #define  to_cell( a_ptr )         (  (Cell)  ( ( (u32) a_ptr )  >> 3 ) )
+/*c{
+#ifdef INOX_NATIVE_ARENA
+  // Byte counts are not host pointers. Keep the existing Cell ABI.
+  #define to_cell( bytes ) ((Cell)((bytes) >> 3))
+  static char* native_arena_base = nullptr;
+  static size_t native_arena_reserved = 0;
+  static size_t native_arena_accessible = 0;
+  static size_t native_arena_page = 0;
+
+  static void native_arena_fail( const char* message ){
+    // Allocation may fail during static initialization or while reporting an
+    // error. Do not allocate an Inox string or continue with invalid indices.
+    fprintf( stderr, "Inox native arena: %s\n", message );
+    abort();
+  }
+
+  static void native_arena_grow( size_t requested ){
+    if( requested > native_arena_reserved )native_arena_fail( "capacity exhausted" );
+    size_t target = ((requested + native_arena_page - 1) / native_arena_page) * native_arena_page;
+    if( target <= native_arena_accessible )return;
+    if( mprotect( native_arena_base + native_arena_accessible,
+                   target - native_arena_accessible, PROT_READ | PROT_WRITE ) != 0 )
+      native_arena_fail( "mprotect failed" );
+    native_arena_accessible = target;
+  }
+
+  static void native_arena_init(){
+    long page = sysconf( _SC_PAGESIZE );
+    if( page <= 0 )native_arena_fail( "invalid page size" );
+    native_arena_page = (size_t) page;
+    native_arena_reserved = ((size_t) INT32_MAX / native_arena_page) * native_arena_page;
+    void* p = mmap( nullptr, native_arena_reserved, PROT_NONE,
+                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0 );
+    if( p == MAP_FAILED )native_arena_fail( "mmap failed" );
+    native_arena_base = (char*) p;
+    native_arena_grow( INOX_HEAP_SIZE );
+    // Process lifetime: native global LeanStrings may be destroyed after main.
+  }
+
+  static Cell ptr_to_cell( const void* p ){
+    uintptr_t address = reinterpret_cast<uintptr_t>( p );
+    uintptr_t base = reinterpret_cast<uintptr_t>( native_arena_base );
+    if( !native_arena_base || address < base ||
+        address - base >= native_arena_accessible ||
+        (address - base) % size_of_cell )
+      native_arena_fail( "foreign or unaligned pointer" );
+    return (Cell)((address - base) / size_of_cell);
+  }
+#else
+  #define to_cell( a_ptr ) ((Cell)(((u32) a_ptr) >> 3))
+  #define ptr_to_cell( p ) to_cell( p )
+#endif
+}*/
 
 // Convert a cell address to a native byte address, ie multiply by size_of_cell
 /**/ function to_ptr( a_cell  : Cell  ) : number {  return a_cell   << 3;  }
-//c/ #define  to_ptr( a_cell )         ( (char*) ( ( (u32) a_cell ) << 3 ) )
+/*c{
+#ifdef INOX_NATIVE_ARENA
+  static inline char* to_ptr( Cell c ){
+    if( c < 0 || (size_t)c >= native_arena_accessible / size_of_cell )
+      native_arena_fail( "invalid cell address" );
+    return native_arena_base + (size_t)c * size_of_cell;
+  }
+#else
+  #define to_ptr( a_cell ) ((char*)(((u32) a_cell) << 3))
+#endif
+}*/
 
 // ToDo: make it work when size_of_cell is not size_of_word
 /**/ const   words_per_cell  =   size_of_cell  / size_of_word;
@@ -3204,13 +3274,13 @@ class LeanString {
   LeanString( const LeanString& str ){
     // Share the other string, increment the reference counter
     cstr = str.cstr;
-    lean_str_lock( to_cell( cstr ) );
+    lean_str_lock( ptr_to_cell( cstr ) );
   }
 
   // Destructor
   ~LeanString( void ){
     // "unshare" the string, decrement the reference counter
-    lean_str_free( to_cell( cstr ) );
+    lean_str_free( ptr_to_cell( cstr ) );
   }
 
   TxtC c_str( void ) const {
@@ -3228,9 +3298,9 @@ class LeanString {
   // Assignment operator
   LeanString& operator=( const LeanString& str ){
     // First, forget the old string
-    lean_str_free( to_cell( cstr ) );
+    lean_str_free( ptr_to_cell( cstr ) );
     // Then share the new one
-    lean_str_lock( to_cell( str.cstr ) );
+    lean_str_lock( ptr_to_cell( str.cstr ) );
     cstr = str.cstr;
     return *this;
   }
@@ -3238,7 +3308,7 @@ class LeanString {
   // Assignment operator from a C string
   LeanString& operator=( TxtC str ){
     // Forget the old string
-    lean_str_free( to_cell( cstr ) );
+    lean_str_free( ptr_to_cell( cstr ) );
     // Make a new one to remplace the old one
     cstr = to_cstr( lean_str_new_from_native( str ) );
     return *this;
@@ -3247,9 +3317,9 @@ class LeanString {
   // Concatenation operator
   LeanString operator+( const LeanString& str ) const {
     // ToDo: optimize this
-    Area str2 = lean_str_new_from_strcat(
-      to_cell( cstr ),
-      to_cell( str.cstr )
+    Area str2 = lean_str_from_strcat(
+      ptr_to_cell( cstr ),
+      ptr_to_cell( str.cstr )
     );
     auto r = LeanString( str2 );
     lean_str_free( str2 );
@@ -3260,7 +3330,7 @@ class LeanString {
   LeanString operator+( TxtC str ) const {
     // ToDo: optimize this
     Area str1 = lean_str_new_from_native( str );
-    Area str2 = lean_str_new_from_strcat( to_cell( cstr ), str1 );
+    Area str2 = lean_str_from_strcat( ptr_to_cell( cstr ), str1 );
     auto r = LeanString( str2 );
     lean_str_free( str1 );
     lean_str_free( str2 );
@@ -3270,8 +3340,8 @@ class LeanString {
   // In place concatenation operator
   LeanString& operator+=( const LeanString& str ){
     // Replace the old string by a new one
-    auto old_cell = to_cell( cstr );
-    cstr = to_cstr( lean_str_new_from_strcat( old_cell, to_cell( str.cstr ) ) );
+    auto old_cell = ptr_to_cell( cstr );
+    cstr = to_cstr( lean_str_from_strcat( old_cell, ptr_to_cell( str.cstr ) ) );
     // Unshare the old one
     lean_str_free( old_cell );
     return *this;
@@ -3279,9 +3349,9 @@ class LeanString {
 
   // In place concatenation operator for a C string
   LeanString& operator+=( TxtC str ){
-    auto old_cell = to_cell( cstr );
+    auto old_cell = ptr_to_cell( cstr );
     auto str1 = lean_str_new_from_native( str );
-    cstr = to_cstr( lean_str_new_from_strcat( old_cell, str1 ) );
+    cstr = to_cstr( lean_str_from_strcat( old_cell, str1 ) );
     lean_str_free( old_cell );
     lean_str_free( str1 );
     return *this;
@@ -3291,10 +3361,10 @@ class LeanString {
   LeanString& operator+=( char c ){
     // ToDo: optimize this
     // There is often space for an extra char in the last cell
-    auto old_cell = to_cell( cstr );
+    auto old_cell = ptr_to_cell( cstr );
     char buf[ 2 ] = { c, '\0' };
     auto str1 = lean_str_new_from_native( buf );
-    cstr = to_cstr( lean_str_new_from_strcat( old_cell, str1 ) );
+    cstr = to_cstr( lean_str_from_strcat( old_cell, str1 ) );
     lean_str_free( old_cell );
     lean_str_free( str1 );
     return *this;
@@ -3302,35 +3372,35 @@ class LeanString {
 
   // Comparison operator
   bool operator==( const LeanString& str ) const {
-    return lean_str_eq( to_cell( cstr ), to_cell( str.cstr ) );
+    return lean_str_eq( ptr_to_cell( cstr ), ptr_to_cell( str.cstr ) );
   }
 
   // Comparison operator with a C string
   bool operator==( TxtC str ) const {
-    auto r = lean_str_eq_with_c_str( to_cell( cstr ), str );
+    auto r = lean_str_eq_with_c_str( ptr_to_cell( cstr ), str );
     return r;
   }
 
   // Comparison operator
   bool operator!=( const LeanString& str ) const {
-    return ! lean_str_eq( to_cell( cstr ), to_cell( str.cstr ) );
+    return ! lean_str_eq( ptr_to_cell( cstr ), ptr_to_cell( str.cstr ) );
   }
 
   // Comparison operator with a C string
   bool operator!=( TxtC str ) const {
-    auto r = ! lean_str_eq_with_c_str( to_cell( cstr ), str );
+    auto r = ! lean_str_eq_with_c_str( ptr_to_cell( cstr ), str );
     return r;
   }
 
   // Returns the length of the string
   size_t length() const {
-    return lean_str_length( to_cell( cstr ) );
+    return lean_str_length( ptr_to_cell( cstr ) );
   }
 
   // Return a substring
   LeanString substr( size_t pos, size_t len ) const {
     // ToDo: optimize this
-    Area str2 = lean_substr( to_cell( cstr ), pos, len );
+    Area str2 = lean_substr( ptr_to_cell( cstr ), pos, len );
     auto r = LeanString( str2 );
     lean_str_free( str2 );
     return r;
@@ -3355,12 +3425,12 @@ class LeanString {
 
   // Find a substring
   int find( const LeanString& str ) const {
-    return lean_str_index( to_cell( cstr ), to_cell( str.cstr ) );
+    return lean_str_index( ptr_to_cell( cstr ), ptr_to_cell( str.cstr ) );
   }
 
   // Find a substring, from the end
   int rfind( const LeanString& str ) const {
-    return lean_str_rindex( to_cell( cstr ), to_cell( str.cstr ) );
+    return lean_str_rindex( ptr_to_cell( cstr ), ptr_to_cell( str.cstr ) );
   }
 
 }; // ToDo: why do I need this semicolon here?
@@ -3387,7 +3457,7 @@ static int lean_str_cmp( const LeanString& str1, TxtC str2 ){
 
 
 static bool trace( const LeanString& str ){
-  trace_c_str( str.mut_c_str() );
+  trace_c_str( str.c_str() );
   return true;
 }
 
@@ -3490,8 +3560,14 @@ function C( c : Cell ) : Text {
 
 /**/ function F( fn : Function ){ return fn.name }
 // ToDo: C++ should search the symbol table to get the name of the function
-//c/ static Text _F( const void* fn ){ return N( (int) fn ); }
-//c/ #define F( fn ) _F( (const void*) (int) fn )
+/*c{
+static Text _F( Primitive fn ){
+  char buf[32];
+  snprintf( buf, sizeof(buf), "0x%llx", (unsigned long long)reinterpret_cast<uintptr_t>( fn ) );
+  return Text( buf );
+}
+#define F( fn ) _F( fn )
+}*/
 
 
 /*
@@ -3499,7 +3575,7 @@ function C( c : Cell ) : Text {
  */
 
 /**/ function P( p : any ){ return N( p ); }
-//c/ static Text P( const void* p ){ return N( (int) p ); }
+//c/ static Text P( const void* p ){ char buf[32]; snprintf( buf, sizeof(buf), "%p", p ); return Text( buf ); }
 
 
 /*
@@ -3632,7 +3708,7 @@ function tat( t : Text, pos : Index ) : Text {
   }
   if( pos < 0 || pos >= len )return no_text;
   /**/ return t[ pos ];
-  //c/ return t.at( pos );
+  //c/ char buf[2] = { t.at( pos ), '\0' }; return Text( buf );
 }
 
 
@@ -3917,6 +3993,11 @@ function init_cell_allocator() : Index {
   // C++ version, using calloc() linked chuncks of byte areas:
   /*c{
 
+    #ifdef INOX_NATIVE_ARENA
+    native_arena_init();
+    the_very_first_cell = 0;
+    the_cell_limit = to_cell( native_arena_accessible );
+    #else
     // There is a lower limit to the initial heap size
     de&&mand( INOX_HEAP_SIZE >= 3 * size_of_cell );
 
@@ -3946,17 +4027,18 @@ function init_cell_allocator() : Index {
       2 * size_of_cell // empty payload
     );
     the_previous_chunk_area = the_cell_limit;
-    alloc_de&&mand_cell_name(
+    alloc_de&&mand_named(
       the_previous_chunk_area - 2 * ONE,
       tag_void
     );
-    alloc_de&&mand_cell_name(
+    alloc_de&&mand_named(
       the_previous_chunk_area - 1 * ONE,
       the_tag_for_dynamic_area_size
     );
 
     // Reduce the limit accordingly
     the_cell_limit -= 2 * ONE;
+    #endif
 
   }*/
 
@@ -3965,6 +4047,9 @@ function init_cell_allocator() : Index {
   // Avoid using the addresses that match a type id
   // It helps for debugging traces, see N() and C()
   /**/ allocate_cells( 8 );
+  //c/ #ifdef INOX_NATIVE_ARENA
+  //c/ allocate_cells( 8 );
+  //c/ #endif
 
   // The first allocated cell is a tempory cell that is sometimes convenient
   the_tmp_cell = allocate_cell();
@@ -4095,6 +4180,11 @@ function grow_memory( sz : Size ){
   // C++ version:
   /*c{
 
+    #ifdef INOX_NATIVE_ARENA
+    if( sz < 0 || min_size <= 0 )native_arena_fail( "invalid growth size" );
+    native_arena_grow( (size_t) the_cell_limit * size_of_cell + min_size );
+    the_cell_limit = to_cell( native_arena_accessible );
+    #else
     // Add space for a gap area header at the end of the new memory chunk
     min_size += 2 * size_of_cell;
 
@@ -4137,7 +4227,7 @@ function grow_memory( sz : Size ){
     // Check that the previously set sentinel cells are still there
     alloc_de&&mand_eq( old_gap_area, the_cell_limit );
     alloc_de&&mand_eq( name_of( old_gap_area - 2 * ONE ), tag_void );
-    alloc_de&&mand_cell_name(   old_gap_area - 1 * ONE, the_tag_for_dynamic_area_size );
+    alloc_de&&mand_named(   old_gap_area - 1 * ONE, the_tag_for_dynamic_area_size );
 
     // Reinitialize the previous chunck's busy gap area headers
     area_init_busy( old_gap_area, 1, gap_size );
@@ -4181,6 +4271,7 @@ function grow_memory( sz : Size ){
       (int) to_ptr( the_cell_limit ) - (int) to_ptr( the_next_free_cell ),
       min_size - 2 * size_of_cell
     );
+    #endif
 
   }*/
 }
@@ -4220,6 +4311,12 @@ function allocate_cells( n : Count ) : Cell {
     debug_next_allocate = 0;
   }
   // Do we cross the limit?
+  /*c{
+  #ifdef INOX_NATIVE_ARENA
+    if( n < 0 || (size_t)n > native_arena_reserved / size_of_cell - (size_t)the_next_free_cell )
+      native_arena_fail( "allocation exceeds arena" );
+  #endif
+  }*/
   if( the_next_free_cell + n * ONE > the_cell_limit ){
     // The heap is full, we need to expand it
     grow_memory( n * size_of_cell );
@@ -4936,7 +5033,7 @@ function allocate_area( klass : Tag , sz : Size ) : Area {
     }
 
     // Area is right after the class and size
-    u32 area = to_cell( ptr ) + 2 * ONE;
+    u32 area = ptr_to_cell( ptr ) + 2 * ONE;
 
     // Update memory check limits
     if( area >= the_cell_limit ){
@@ -6982,7 +7079,7 @@ function set_float( c : Cell, v : Float ){
   // Float payload occupies the same value word that copy_cell preserves.
   set( c, type_float, tag_float, 0 );
   /**/ mem32f[ c << 1 ] = v;
-  //c/ *( ( Float * ) ( c << 3 ) ) = v;
+  //c/ memcpy( to_ptr( c ), &v, sizeof(v) );
 }
 
 function is_a_float( c : Cell ) : boolean {
@@ -6993,7 +7090,7 @@ function is_a_float( c : Cell ) : boolean {
 function cell_float( c : Cell ) : Float {
   de&&mand( is_a_float( c ) );
   /**/ return mem32f[ c << 1 ];
-  //c/ return *( ( Float * ) ( c << 3 ) );
+  //c/ Float v; memcpy( &v, to_ptr( c ), sizeof(v) ); return v;
 }
 
 
@@ -7024,7 +7121,7 @@ function set_text_cell( c : Cell, txt : ConstText ){
   }
   /**/ const str = lean_str_new_from_native( txt );
   /*c{
-    Cell str = to_cell( txt.c_str() );
+    Cell str = ptr_to_cell( txt.c_str() );
     lean_str_lock( str );
   }*/
   set( c, type_reference, tag_text, str );
@@ -7466,7 +7563,7 @@ function object_free( area : Area ){
 function make_proxy( object : any ) : Index {
   // In C++, the object points to a dynamically allocated area
   /*c{
-    int area = to_cell( object );
+    int area = ptr_to_cell( object );
     area_lock( area );
   }*/
   // In TypeScript there is map between the id and the native object
@@ -7532,7 +7629,7 @@ function proxy_as_text( area : Area ) : Text {
     return obj.toString ? obj.toString() : "";
   /*}*/
   /*c{
-    de&&mand_cell_name( area, tag_c_string );
+    de&&mand_named( area, tag_c_string );
     return TxtD( (const char*) value_of( area ) );
   }*/
 }
@@ -7850,40 +7947,48 @@ static Count cache_hits = 0;
 static Count cache_misses = 0;
 
 
-static void cache_method( Tag klass, Tag method, Cell def ){
-  // ToDo: implement using some better hash function
-  const hashcode = ( ( klass << 13 ) + method ) % METHOD_CACHE_LENGTH;
-  class_cache[      hashcode ] = klass;
-  method_cache[     hashcode ] = method;
-  definition_cache[ hashcode ] = def;
+// #5/#33: fixed-size native cache; keys and definitions are distinct.
+static Index method_cache_index( Tag klass, Tag method ){
+  return ( ( (u32) klass << 13 ) + (u32) method ) % METHOD_CACHE_LENGTH;
 }
 
+static void update_method_cache( Tag klass, Tag method, Cell def ){
+  Index slot = method_cache_index( klass, method );
+  class_cache[slot] = klass;
+  method_cache[slot] = method;
+  definition_cache[slot] = def;
+}
 
-static Cell find_method( Tag class_tag, Tag method_tag ){
-  // Try in cache first
-  const hashcode = ( ( class_tag << 13 ) + method_tag ) % METHOD_CACHE_LENGTH;
-  if( class_cache[  hashcode ] == class_tag
-  &&  method_cache[ hashcode ] == method_tag
-  ){
-    cache_hits++;
-    return definition_cache[ hashcode ];
-  }
-  // Slow version
-  cache_misses++;
-  auto class_name  = tag_as_text( class_tag );
-  auto method_name = tag_as_text( method_tag );
-  auto fullname    = class_name + "." + method_name;
-  auto ii = all_symbol_cells_length;
-  while( --ii >= 0 ){
-    Text t = all_symbol_texts[ ii ];
-    if( teq( t, fullname ) ){
-      auto def = all_definitions[ ii ];
-      // Update cache
-      cache_method( class_tag, method_tag, def );
-      return all_definitions[ def ];
+static Cell query_method_cache( Tag klass, Tag method ){
+  Index slot = method_cache_index( klass, method );
+  if( class_cache[slot] == klass && method_cache[slot] == method )
+    return definition_cache[slot];
+  return 0;
+}
+
+static void clear_method_cache( Tag klass, Tag method ){
+  // Match TS wildcard behavior: invalidate the whole cache.
+  if( klass == tag( "all" ) || method == tag( "all" ) ){
+    for( Index slot = 0; slot < METHOD_CACHE_LENGTH; slot++ ){
+      class_cache[slot] = method_cache[slot] = definition_cache[slot] = 0;
+    }
+  }else{
+    Index slot = method_cache_index( klass, method );
+    if( class_cache[slot] == klass && method_cache[slot] == method ){
+      class_cache[slot] = method_cache[slot] = definition_cache[slot] = 0;
     }
   }
-  return 0;
+}
+
+static Cell find_method_definition( Tag klass, Tag method ){
+  Cell def = query_method_cache( klass, method );
+  if( def != 0 ){ cache_hits++; return def; }
+  cache_misses++;
+  Text fullname = tag_as_text( klass ) + "." + tag_as_text( method );
+  def = find_definition_by_name( fullname );
+  if( def == the_default_verb_definition )return 0;
+  update_method_cache( klass, method, def );
+  return def;
 }
 
 }*/
@@ -15887,9 +15992,9 @@ primitive( "forget-data", primitive_forget_data );
 // Javascript uses "this", some other languages use "self".
 const tag_it = tag( "it" );
 
-/*ts{*/
-
 const tag_map = tag( "map" );
+
+/*ts{*/
 
 function make_circular_object_from_js( obj : any, met : Map< string, any> ) : Cell {
 
@@ -16091,7 +16196,7 @@ function primitive_make_extensible_object(){
   const area = allocate_area( class_name, ( capacity + 1 ) * size_of_cell );
   if( area == 0 ){
     FATAL( "out-of-memory" );
-    return 0;
+    return;
   }
   // Initialize the object so that it points to the extension area
   set( obj, type_reference, class_name, area );
@@ -16287,6 +16392,7 @@ operator_primitive( "object.contain?", primitive_object_contains );
  *  in? - swap and call .contain?
  */
 
+//c/ void primitive_run_method( void );
 function primitive_is_in(){
 // #2026: Old code had:
 //   primitive_swap();
@@ -16709,6 +16815,9 @@ primitive( "control-stack-limit", primitive_control_stack_limit );
 // Explicit safe-point reservation. Actor owns the backing area, registers
 // are borrowed cursors. Preserve the header and move only live Cells.
 // A borrowed/aliased physical stack cannot be silently relocated.
+//c/ extern Tag tag_guard_top;
+//c/ extern Tag tag_guard_return;
+//c/ extern Tag tag_guard_handler;
 function reserve_actor_stack( control : boolean, spare : Length ) : boolean {
   const slot = ACTOR + ( control ? 2 : 1 ) * ONE;
   const base = control ? ACTOR_control_stack : ACTOR_data_stack;
@@ -18020,6 +18129,7 @@ primitive( "clear-method-cache", primitive_clear_method_cache );
  *  query-method-cache - query the class/method/definition cache
  */
 
+//c/ extern Tag tag_definition;
 function primitive_query_method_cache(){
   const method = pop_tag();
   const classname = pop_tag();
@@ -18068,6 +18178,8 @@ const tag_run_super_method = tag( "run-super-method" );
 let run_super_method_definition = 0;
 // = definition_of( tag_run_super_method );
 
+//c/ static void run_class_method_on_target( Tag, Cell, Tag );
+//c/ static void call_verb( Index );
 function primitive_run_super_method(){
   const top = TOS;
   if( ! is_an_integer( top ) ){
@@ -18625,13 +18737,13 @@ function run(){
           #endif
 
           // Read 64 bits at once, faster that reading 32 bits twice
-          w64 = *(u64*)(
+          w64 = *(u64*)to_ptr(
             #ifdef RUN_FAST_FAST
               fast_ip
             #else
               IP
             #endif
-          << 3 );
+          );
 
           // void:void is a special case, return to the caller
           if( w64 == 0 ){
@@ -18644,9 +18756,9 @@ function run(){
 
             // The new IP is at the top of the control stack
             #ifdef RUN_FAST_FAST
-              fast_ip = *(Cell*)( fast_csp << 3 );
+              fast_ip = *(Cell*)to_ptr( fast_csp );
             #else
-              IP      = *(Cell*)( CSP      << 3 );
+              IP      = *(Cell*)to_ptr( CSP );
             #endif
 
             #ifdef RUN_DEBUG
@@ -18727,13 +18839,13 @@ function run(){
             #endif
 
             // Setup return address, named to help debugging
-            *(u64*)(
+            *(u64*)to_ptr(
               #ifdef RUN_FAST_FAST
                 fast_csp
               #else
                 CSP
               #endif
-            << 3 ) = (
+            ) = (
               #ifdef RUN_FAST_FAST
                 fast_ip
               #else
@@ -18778,13 +18890,13 @@ function run(){
 
             // Raw copy
             #if INOX_IS_LITTLE_ENDIAN
-              *(u64*)(
+              *(u64*)to_ptr(
                 #ifdef RUN_FAST_FAST
                   fast_tos
                 #else
                   TOS
                 #endif
-              << 3 ) = w64;
+              ) = w64;
             #else
               #error "Not implemented"
             #endif
@@ -18808,7 +18920,7 @@ function run(){
                   mand_eq( (u32) w64, value_of( TOS ) );
                 #endif
                 // The reference counter is before the value, before the size
-                ( *(u32*)( ( ( (u32) w64 ) - 2 * ONE ) << 3 ) )++;
+                ( *(u32*)to_ptr( ( (u32) w64 ) - 2 * ONE ) )++;
               #else
                 #error "Not implemented"
               #endif
@@ -19665,7 +19777,8 @@ primitive( "verb.run", primitive_verb_run );
  *  ToDo: should return a block instead of an address?
  */
 
-const tag_definition = tag( "definition" );
+/**/ const tag_definition = tag( "definition" );
+//c/ Tag tag_definition = tag( "definition" );
 
 function primitive_definition(){
   const auto_ = cell_as_text( TOS );
@@ -19822,7 +19935,7 @@ function primitive_scope_close(){
     // Check limit
     if( check_de && CSP <= ACTOR_control_stack ){
       FATAL( "Missing scope open sentinel" );
-      return
+      return;
     }
     drop_control();
   }
@@ -19856,9 +19969,12 @@ primitive( "scope-close", primitive_scope_close );
  *  immediate integer code pointers remain ordinary VM values.
  *  The normal and exceptional paths consume exactly these five frames.
  */
-const tag_guard_return = tag( "guard-return" );
-const tag_guard_top = tag( "guard-top" );
-const tag_guard_handler = tag( "guard-handler" );
+/**/ const tag_guard_return = tag( "guard-return" );
+//c/ Tag tag_guard_return = tag( "guard-return" );
+/**/ const tag_guard_top = tag( "guard-top" );
+//c/ Tag tag_guard_top = tag( "guard-top" );
+/**/ const tag_guard_handler = tag( "guard-handler" );
+//c/ Tag tag_guard_handler = tag( "guard-handler" );
 const tag_guard_body = tag( "guard-body" );
 const tag_guard_success = tag( "guard-success" );
 const tag_guard_catch_finish = tag( "guard-catch-finish" );
@@ -20976,9 +21092,9 @@ primitive( "make.map", primitive_map_new );
  *  For usable CLI stdlib (old school file I/O).
  */
 function primitive_read_file(){
-  const p = cell_as_text( pop() );
+  const auto_path = cell_as_text( pop() );
   /**/ try {
-  /**/   const data = fs.readFileSync( p, "utf8" );
+  /**/   const data = fs.readFileSync( auto_path, "utf8" );
   /**/   push_text( data );
   /**/ } catch( e ){
   /**/   push(); // void
@@ -20994,10 +21110,10 @@ primitive( "read-file", primitive_read_file );
  */
 function primitive_write_file(){
   const path_cell = pop();
-  const data = cell_as_text( pop() );
-  const p = cell_as_text( path_cell );
+  const auto_data = cell_as_text( pop() );
+  const auto_path = cell_as_text( path_cell );
   /**/ try {
-  /**/   fs.writeFileSync( p, data );
+  /**/   fs.writeFileSync( auto_path, auto_data );
   /**/   push_boolean( true );
   /**/ } catch( e ){
   /**/   push_boolean( false );
@@ -21013,10 +21129,10 @@ primitive( "write-file", primitive_write_file );
  */
 function primitive_append_file(){
   const path_cell = pop();
-  const data = cell_as_text( pop() );
-  const p = cell_as_text( path_cell );
+  const auto_data = cell_as_text( pop() );
+  const auto_path = cell_as_text( path_cell );
   /**/ try {
-  /**/   fs.appendFileSync( p, data );
+  /**/   fs.appendFileSync( auto_path, auto_data );
   /**/   push_boolean( true );
   /**/ } catch( e ){
   /**/   push_boolean( false );
@@ -21030,9 +21146,9 @@ primitive( "append-file", primitive_append_file );
  *  file-exists? ( path -- bool )
  */
 function primitive_file_exists(){
-  const p = cell_as_text( pop() );
+  const auto_path = cell_as_text( pop() );
   /**/ {
-  /**/   const ok = fs.existsSync( p );
+  /**/   const ok = fs.existsSync( auto_path );
   /**/   push_boolean( ok );
   /**/ }
   //c/ push_boolean( false );
@@ -21044,9 +21160,9 @@ primitive( "file-exists?", primitive_file_exists );
  *  getenv ( name -- value )  value is "" if not set.
  */
 function primitive_getenv(){
-  const name = cell_as_text( pop() );
+  const auto_name = cell_as_text( pop() );
   /**/ {
-  /**/   const v = ( typeof process !== "undefined" && process.env ) ? ( process.env[ name ] || "" ) : "";
+  /**/   const v = ( typeof process !== "undefined" && process.env ) ? ( process.env[ auto_name ] || "" ) : "";
   /**/   push_text( v );
   /**/ }
   //c/ push_text( "" );
@@ -22610,7 +22726,9 @@ function test_tokcol( typ : Index, val : TxtC, col : Index ){
     toker_indentation_reached = save_reached;
     debugger;
     // This is convenient for interactive debugging
-    test_token( typ, val );
+    /**/ test_token( typ, val );
+    //c/ fprintf( stderr, "Native tokenizer self-test failed: actual=[%s] expected=[%s]\n", token_text.c_str(), val );
+    //c/ abort();
   }
 
 } // test_tokcol()
@@ -23402,29 +23520,29 @@ function debug_info_as_text( debug_info : u32 ) : Text {
 
 
 function debug_info_and_source( debug_info : u32 ) : Text {
-  let buf = text_pad( debug_info_as_text( debug_info ), "-", 60 );
+  let auto_buf = text_pad( debug_info_as_text( debug_info ), "-", 60 );
   const traced_file   =   debug_info >> 16;
   const traced_line   = ( debug_info & 0xFFFF ) >> 7;
   const traced_column =   debug_info & 0x7F;
   if( traced_file == current_eval_file ){
-    let line = extract_line_no( current_eval_content, traced_line - 1 );
-    if( tsome( line ) ){
-      buf += "\n  " + line;
+    let auto_line = extract_line_no( current_eval_content, traced_line - 1 );
+    if( tsome( auto_line ) ){
+      auto_buf += "\n  " + auto_line;
     }
-    line = extract_line_no( current_eval_content, traced_line );
-    line = tcut( line, traced_column - 1 )
-    + "**" + tbut( line, traced_column - 1 );
-    buf += "\n> " + line; // + "\n  " + text_pad( "", traced_column - 1 ) + "^"
-    line = extract_line_no( current_eval_content, traced_line + 1 );
-    if( tsome( line ) ){
-      buf += "\n  " + line;
+    auto_line = extract_line_no( current_eval_content, traced_line );
+    auto_line = tcut( auto_line, traced_column - 1 )
+    + "**" + tbut( auto_line, traced_column - 1 );
+    auto_buf += "\n> " + auto_line; // + "\n  " + text_pad( "", traced_column - 1 ) + "^"
+    auto_line = extract_line_no( current_eval_content, traced_line + 1 );
+    if( tsome( auto_line ) ){
+      auto_buf += "\n  " + auto_line;
     }
-    line = extract_line_no( current_eval_content, traced_line + 2 );
-    if( tsome( line ) ){
-      buf += "\n  " + line;
+    auto_line = extract_line_no( current_eval_content, traced_line + 2 );
+    if( tsome( auto_line ) ){
+      auto_buf += "\n  " + auto_line;
     }
   }
-  return buf;
+  return auto_buf;
 }
 
 
@@ -24035,13 +24153,13 @@ function eval_special_form() : boolean {
 
   if( token_length < 2 )return false;
 
-  const first_ch  = token_first_ch;
-  const second_ch = tmid( token_text, 1, 2 );
-  const last_ch   = token_last_ch;
+  const auto_first_ch  = token_first_ch;
+  const auto_second_ch = tmid( token_text, 1, 2 );
+  const auto_last_ch   = token_last_ch;
 
     // @xx!, it is a lookup in the :it object with write
-  if( teq( first_ch,  "@" )
-  &&  teq( last_ch, "!" )
+  if( teq( auto_first_ch,  "@" )
+  &&  teq( auto_last_ch, "!" )
   && token_length > 2
   ){
     eval_do_machine_code( tag_it );
@@ -24051,8 +24169,8 @@ function eval_special_form() : boolean {
   }
 
   // @xxx, it is a lookup in the :it object with fetch
-  if( teq(  first_ch, "@" )
-  &&  tneq( last_ch,  "!" )
+  if( teq(  auto_first_ch, "@" )
+  &&  tneq( auto_last_ch,  "!" )
   ){
     eval_do_machine_code( tag_it );
     eval_do_tag_literal( operand_X( token_text ) );
@@ -24062,9 +24180,9 @@ function eval_special_form() : boolean {
 
   // .>xx!, to set an object property
   // ToDo: .>xxx to push a value into an object
-  if( teq( first_ch,  "." )
-  &&  teq( second_ch, ">" )
-  &&  teq( last_ch,   "!" )
+  if( teq( auto_first_ch,  "." )
+  &&  teq( auto_second_ch, ">" )
+  &&  teq( auto_last_ch,   "!" )
   &&  token_length > 3
   ){
     eval_do_tag_literal( operand__X_( token_text ) );
@@ -24073,8 +24191,8 @@ function eval_special_form() : boolean {
   }
 
   // .$xxx, it is a lookup in an object with fetch
-  if( teq( first_ch,  "." )
-  &&  teq( second_ch, "$" )
+  if( teq( auto_first_ch,  "." )
+  &&  teq( auto_second_ch, "$" )
   && token_length > 2
   ){
     eval_do_tag_literal( operand__X( token_text ) );
@@ -24083,8 +24201,8 @@ function eval_special_form() : boolean {
   }
 
   // .xxx>, it is a lookup in an object with fetch
-  if( teq( first_ch, "." )
-  &&  teq( last_ch,  ">" )
+  if( teq( auto_first_ch, "." )
+  &&  teq( auto_last_ch,  ">" )
   && token_length > 2
   ){
     eval_do_tag_literal( operand_X_( token_text ) );
@@ -24093,8 +24211,8 @@ function eval_special_form() : boolean {
   }
 
   // .xxx, it is a method call
-  if( teq(  first_ch, "." )
-  &&  tneq( last_ch,  ">" )
+  if( teq(  auto_first_ch, "." )
+  &&  tneq( auto_last_ch,  ">" )
   ){
     eval_do_tag_literal( operand_X( token_text ) );
     eval_do_machine_code( tag_run_method );
@@ -24102,9 +24220,9 @@ function eval_special_form() : boolean {
   }
 
   // if ##xx# then it is a primitive literal
-  if( teq( first_ch,  "#" )
-  &&  teq( second_ch, "#" )
-  &&  teq( last_ch,   "#" )
+  if( teq( auto_first_ch,  "#" )
+  &&  teq( auto_second_ch, "#" )
+  &&  teq( auto_last_ch,   "#" )
   &&  token_length > 3
   ){
     eval_do_primitive_literal( operand__X_( token_text ) );
@@ -24112,8 +24230,8 @@ function eval_special_form() : boolean {
   }
 
   // if #xx# then it is a verb literal
-  if( teq( first_ch, "#" )
-  &&  teq( last_ch,  "#" )
+  if( teq( auto_first_ch, "#" )
+  &&  teq( auto_last_ch,  "#" )
   &&  token_length > 2
   ){
     eval_do_verb_literal( operand_X_( token_text ) );
@@ -24121,14 +24239,14 @@ function eval_special_form() : boolean {
   }
 
   // /xxx or #xxx, it is a tag
-  if( teq( first_ch, "/" ) ||  teq( first_ch, "#" ) ){
+  if( teq( auto_first_ch, "/" ) ||  teq( auto_first_ch, "#" ) ){
     eval_do_tag_literal( operand_X( token_text ) );
     return true;
   }
 
   // >xxx!, it is a lookup in the control stack with store
-  if( teq( first_ch, ">" )
-  &&  teq( last_ch,  "!" )
+  if( teq( auto_first_ch, ">" )
+  &&  teq( auto_last_ch,  "!" )
   &&  token_length > 2
   ){
     eval_do_tag_literal( operand_X_( token_text ) );
@@ -24137,8 +24255,8 @@ function eval_special_form() : boolean {
   }
 
   // >xxx, it is a make in the control stack
-  if( teq(  first_ch, ">" )
-  &&  tneq( last_ch,  "!" )
+  if( teq(  auto_first_ch, ">" )
+  &&  tneq( auto_last_ch,  "!" )
   ){
     // Insert a call to primitive_scope if needed
     if( parse_block_scoped == 0 ){
@@ -24151,8 +24269,8 @@ function eval_special_form() : boolean {
   }
 
   // $xxx, it is also a lookup in the control stack with fetch
-  if( teq(  first_ch, "$" )
-  &&  tneq( last_ch,  "!" )
+  if( teq(  auto_first_ch, "$" )
+  &&  tneq( auto_last_ch,  "!" )
   ){
     // ToDo: optimize using cached-local
     eval_do_tag_literal( operand_X( token_text ) );
@@ -24161,8 +24279,8 @@ function eval_special_form() : boolean {
   }
 
   // _xxx!, it is a lookup in the data stack with store
-  if( teq( first_ch, "_" )
-  &&  teq( last_ch,  "!" )
+  if( teq( auto_first_ch, "_" )
+  &&  teq( auto_last_ch,  "!" )
   && token_length > 2
   ){
     eval_do_tag_literal( operand_X_( token_text ) );
@@ -24171,8 +24289,8 @@ function eval_special_form() : boolean {
   }
 
   // _xxx, it is a lookup in the data stack with fetch
-  if( teq(  first_ch, "_" )
-  &&  tneq( last_ch,  "!" )
+  if( teq(  auto_first_ch, "_" )
+  &&  tneq( auto_last_ch,  "!" )
   ){
     eval_do_tag_literal( operand_X( token_text ) );
     eval_do_machine_code( tag_data );
@@ -24180,7 +24298,7 @@ function eval_special_form() : boolean {
   }
 
   // :xxx, it is a naming operation, explicit, Forth style compatible
-  if( teq( first_ch, ":" ) ){
+  if( teq( auto_first_ch, ":" ) ){
     // ToDo: optimize the frequent literal /tag rename sequences
     eval_do_tag_literal( operand_X( token_text ) );
     eval_do_machine_code( tag_rename );
@@ -24188,21 +24306,21 @@ function eval_special_form() : boolean {
   }
 
   // xxx/ it is a tag
-  if( teq( last_ch, "/" ) ){
+  if( teq( auto_last_ch, "/" ) ){
     eval_do_tag_literal( operandX_( token_text ) );
     return true;
   }
 
   // xxx>, it is a lookup in the control stack with fetch
-  if( teq( last_ch, ">" ) ){
+  if( teq( auto_last_ch, ">" ) ){
     eval_do_tag_literal( operandX_( token_text ) );
     eval_do_machine_code( tag_get_local );
     return true;
   }
 
   // {xxx}, it is a short block about a verb
-  if( teq( first_ch, "{" )
-  &&  teq( last_ch,  "}" )
+  if( teq( auto_first_ch, "{" )
+  &&  teq( auto_last_ch,  "}" )
   &&  token_length > 2
   ){
     const auto_ = operand_X_( token_text );
@@ -24268,7 +24386,7 @@ function primitive_run_at_method(){
     new_ptr = object_get( final_it_ptr, tag );
     if( new_ptr == 0 ){
       FATAL( "Object variable not found, named " + tag_as_text( tag ) );
-      return 0;
+      return;
     }
     clear( final_it_ptr );
     final_it_ptr = new_ptr;
@@ -24294,7 +24412,7 @@ primitive( "run-@method", primitive_run_at_method );
 function eval_path( path : ConstText ){
   // there are . separated tags, last one is a method call
   let auto_ = path;
-  let head = path;
+  let auto_head = path;
   let tail = 0;
   while( tlen( auto_ ) != 0 ){
     tail = tidx( auto_, "." );
@@ -24302,9 +24420,9 @@ function eval_path( path : ConstText ){
       eval_do_tag_literal( auto_ );
       break;
     }
-    head = tcut( auto_, tail );
+    auto_head = tcut( auto_, tail );
     auto_ = tbut( tbut( auto_, tail ), 1 );
-    eval_do_tag_literal( head );
+    eval_do_tag_literal( auto_head );
   }
 }
 
@@ -25966,7 +26084,13 @@ function bootstrap(){
   // + agent memory/branch/turn/obsolete surface. The l9 path is the non-obvious
   // "system programming" layer.
   /**/ if( cli_minimal_core ){
-  //c/ if( false ){
+  //c/ const char* full = getenv( "INOX_WITH_L9" );
+  //c/ const char* legacy_full = getenv( "INOX_FULL" );
+  //c/ const char* legacy_l9 = getenv( "INOX_L9" );
+  //c/ const bool native_full_bootstrap = ( full && strcmp(full,"1")==0 )
+  //c/ || ( legacy_full && strcmp(legacy_full,"1")==0 )
+  //c/ || ( legacy_l9 && strcmp(legacy_l9,"1")==0 );
+  //c/ if( !native_full_bootstrap ){
     // Rich old-school CLI stdlib (no OO, uses stack.* text.* file.* naming
     // for poor man's namespacing / type-based scoping of verbs like length/push).
     // Pure core only (bootstrap + forth + new low-level primitives like stack.new,
@@ -26002,6 +26126,7 @@ function bootstrap(){
   /**/   run_de = true;
   /**/ }
   /**/ eval_file( l9_to_load );
+  //c/ eval_file( "l9.nox" );
   // stdlib.nox: synthesized Smalltalk/Ruby-style conveniences (even?,
   // succ, min, factorial, etc.) composed from existing primitives. See
   // the file header for the design rule. Only in full (WITH_L9) mode.
@@ -26011,7 +26136,7 @@ function bootstrap(){
   // scaffolding issues unrelated to runtime correctness. Re-enable when
   // working on the test infrastructure itself.
   /**/ if( de && typeof process !== "undefined" && process.env && process.env.INOX_SMOKE === "1" ){
-  //c/ if( de ){
+  //c/ if( de && getenv("INOX_SMOKE") && strcmp(getenv("INOX_SMOKE"),"1")==0 ){
     eval_file( "test/smoke.nox" );
     // primitive_memory_visit();
   }

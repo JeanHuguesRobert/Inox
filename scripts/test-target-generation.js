@@ -50,7 +50,12 @@ try{
  assert.ok(cpp.includes('#define set_top_tag( n, v ) set_top( type_tag, n, v )'));
  assert.ok(cpp.includes('#define set_top_integer( n, v ) set_top( type_integer, n, v )'));
  assert.ok(cpp.includes('extern Tag tag_debug_info;'));
- assert.doesNotMatch(cpp,/^\s*auto_buf \+=/m);
+ // The old stale buffer name is forbidden only in the quote/unquote helpers.
+ for(const name of ['text_quote','text_unquote']){
+   const start=cpp.indexOf('static Text '+name+'(');
+   assert.ok(start>=0,name);
+   assert.doesNotMatch(cpp.slice(start,cpp.indexOf('\n}',start)),/^\s*auto_buf \+=/m);
+ }
  // Shared primitive registration and native type contracts.
  assert.match(cpp,/^\/\/ postponed: primitive\( "class", primitive_class_of \);$/m);
  assert.match(cpp,/^\/\/ postponed: primitive\( "queue.dequeue", primitive_queue_pull \);$/m);
@@ -62,5 +67,36 @@ try{
    assert.match(cpp,new RegExp('^ *//ts/ +primitive\\( "js\\.'+name+'",','m'));
    assert.doesNotMatch(cpp,new RegExp('^\\s*primitive\\( "js\\.'+name+'",','m'));
  }
+ assert.ok(cpp.includes('static Cell query_method_cache( Tag klass, Tag method ){'));
+ assert.ok(cpp.includes('static void clear_method_cache( Tag klass, Tag method ){'));
+ assert.ok(cpp.includes('static Cell find_method_definition( Tag klass, Tag method ){'));
+ assert.ok(cpp.includes('extern Tag tag_guard_top;'));
+ assert.ok(cpp.includes('extern Tag tag_definition;'));
+ assert.doesNotMatch(cpp,/^\s*return all_definitions\[ def \];/m);
+ // #5/#33: LeanString locals must not become i32 through extraction.
+ assert.match(cpp,/auto auto_path = cell_as_text\( pop\(\) \);/);
+ assert.match(cpp,/auto auto_buf = text_pad\( debug_info_as_text/);
+ assert.match(cpp,/auto auto_line = extract_line_no\(/);
+ assert.match(cpp,/auto auto_first_ch\s*= token_first_ch;/);
+ assert.match(cpp,/auto auto_head = path;/);
+ for(const name of ['make_extensible_object','run_at_method']){
+   const start=cpp.indexOf('void primitive_'+name+'( void ){');
+   assert.ok(start>=0);
+   const body=cpp.slice(start,cpp.indexOf('\n}',start));
+   assert.doesNotMatch(body,/return 0;/);
+ }
+ // Linux native arena: separate byte counts from actual pointers.
+ assert.ok(cpp.includes('#define INOX_NATIVE_ARENA 1'));
+ assert.ok(cpp.includes('static Cell ptr_to_cell( const void* p )'));
+ assert.ok(cpp.includes('mprotect( native_arena_base + native_arena_accessible,'));
+ assert.ok(cpp.includes('ptr_to_cell( cstr )'));
+ assert.ok(cpp.includes('memcpy( to_ptr( c ), &v, sizeof(v) );'));
+ assert.ok(cpp.includes('native_arena_grow( (size_t) the_cell_limit * size_of_cell + min_size );'));
+ // Native char-to-text conversion must not select the Area constructor.
+ assert.ok(cpp.includes("char buf[2] = { t.at( pos ), '\\0' }; return Text( buf );"));
+ assert.ok(cpp.includes('Native tokenizer self-test failed'));
+ assert.ok(cpp.includes('if( !native_full_bootstrap ){'));
+ assert.ok(cpp.includes('static bool trace( const char* msg ){'));
+ assert.doesNotMatch(cpp,/^\s*msg\[ len \] = '\\n';/m);
  console.log('Target generation, shared syntax and REPL separation: PASS (native compilation not asserted)');
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}
