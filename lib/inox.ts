@@ -18813,6 +18813,13 @@ function run(){
             #else
               #error "Not implemented"
             #endif
+            // Forward references (including recursion) are late-bound in
+            // both execution modes; zero is not an executable target.
+            #ifdef RUN_FAST_FAST
+              if( fast_ip == 0 )fast_ip = definition_of( unpack_name( w64 >> 32 ) );
+            #else
+              if( IP == 0 )IP = definition_of( unpack_name( w64 >> 32 ) );
+            #endif
 
             #ifdef RUN_DEBUG
               mand_eq( IP, debug_value );

@@ -84,6 +84,9 @@ try {
   const l9Env={...env,INOX_WITH_L9:'1',INOX_NATIVE_HOST_EVENTS:'1'};
   const l9Output=s=>s;
   const l9Cases=[
+    ['fast factorial recursion','true fast! drop 5 factorial out','120'],
+    ['fast gcd recursion','true fast! drop 24 18 gcd out','6'],
+
     ['array method writes with exact stack effect','to p array[] >a data-depth >before 0 42 $a .set 0 $a .get out data-depth $before - out. p','420'],
     ['l9 stack effect','to p data-depth out "|" out l9 data-depth out "|" out drop data-depth out. p','0|1|0'],
     ['root identity','to p l9 l9 = out. p','1'],
