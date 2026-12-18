@@ -9653,6 +9653,7 @@ primitive( "a-primitive?", primitive_is_a_primitive );
 //c/ extern Tag tag_forget_it;
 //c/ extern Tag tag_forget_locals;
 //c/ extern Tag tag_forget_parameters;
+//c/ extern Tag tag_forget_control;
 //c/ void primitive_forget_it( void );
 //c/ void primitive_forget_locals( void );
 //c/ void primitive_forget_parameters( void );
@@ -9691,7 +9692,7 @@ function primitive_return(){
     }else if( n == tag_forget_parameters ){
       primitive_forget_parameters();
       return;
-    }else if( n == tag( "forget-control" ) ){
+    }else if( n == tag_forget_control ){
       primitive_forget_control();
       return;
     }else{
@@ -9747,7 +9748,7 @@ function primitive_return_if(){
       }else if( n == tag_forget_parameters ){
         primitive_forget_parameters();
         return;
-      }else if( n == tag( "forget-control" ) ){
+      }else if( n == tag_forget_control ){
         primitive_forget_control();
         return;
       }else{
@@ -9779,7 +9780,7 @@ function primitive_return_unless(){
       }else if( n == tag_forget_parameters ){
         primitive_forget_parameters();
         return;
-      }else if( n == tag( "forget-control" ) ){
+      }else if( n == tag_forget_control ){
         primitive_forget_control();
         return;
       }else{
@@ -17894,6 +17895,8 @@ function primitive_forget_control(){
   }
   drop_control();
 }
+/**/ const tag_forget_control = tag( "forget-control" );
+//c/ Tag tag_forget_control = tag( "forget-control" );
 primitive( "forget-control", primitive_forget_control );
 
 
@@ -18710,7 +18713,7 @@ function run(){
             }else if( n == tag_forget_parameters ){
               primitive_forget_parameters();
               continue;
-            }else if( n == tag( "forget-control" ) ){
+            }else if( n == tag_forget_control ){
               primitive_forget_control();
               continue;
             }

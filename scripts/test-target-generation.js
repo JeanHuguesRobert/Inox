@@ -32,7 +32,7 @@ try{
  // #5/#33: forward declarations precede the consumers without moving tag registration.
  const ret=cpp.indexOf('void primitive_return( void ){');
  assert.ok(ret>0);
- for(const tag of ['forget_it','forget_locals','forget_parameters']){
+ for(const tag of ['forget_it','forget_locals','forget_parameters','forget_control']){
    const decl=cpp.indexOf('extern Tag tag_'+tag+';');
    const init=cpp.indexOf('Tag tag_'+tag+' = tag(');
    assert.ok(decl>=0 && decl<ret && init>ret,tag);
