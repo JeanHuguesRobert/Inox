@@ -20628,6 +20628,39 @@ primitive( "read-line", primitive_read_line );
  *  read-all - read all of stdin (fd 0) into a single text, until end of input.
  */
 
+/*c{
+// Read into a geometrically growing host buffer, then allocate one LeanString.
+// Repeated LeanString concatenation copies the whole prefix and fragments the
+// Inox arena. Works for files and non-seekable stdin, preserving input bytes.
+static bool native_read_text( FILE* file, Text& result ){
+  char chunk[4096];
+  char* buffer = NULL;
+  size_t used = 0, capacity = 0;
+  size_t limit = (size_t) INT32_MAX - 64;
+  bool valid = true;
+  size_t n;
+  while( (n = fread(chunk,1,sizeof(chunk),file)) != 0 ){
+    if( memchr(chunk,0,n) || n > limit - used ){ valid = false; break; }
+    size_t needed = used + n + 1;
+    if( needed > capacity ){
+      size_t next = capacity ? capacity : sizeof(chunk)+1;
+      while( next < needed )next = next > limit/2 ? limit+1 : next*2;
+      char* grown = (char*) realloc(buffer,next);
+      if( !grown ){ valid = false; break; }
+      buffer = grown; capacity = next;
+    }
+    memcpy(buffer+used,chunk,n); used += n;
+  }
+  if( ferror(file) )valid = false;
+  if( valid ){
+    if( used ){ buffer[used] = 0; result = buffer; }
+    else result = "";
+  }
+  free(buffer);
+  return valid;
+}
+}*/
+
 function primitive_read_all(){
   /**/ let data = "";
   /**/ const buf = new Uint8Array( 65536 );
@@ -20641,14 +20674,7 @@ function primitive_read_all(){
   /**/ push_text( data );
   /*c{
     Text data;
-    char buf[4097];
-    size_t n;
-    while( (n = fread(buf,1,4096,stdin)) != 0 ){
-      if( memchr(buf,0,n) ){ FATAL("read-all: embedded NUL"); return; }
-      buf[n] = 0;
-      data += buf;
-    }
-    if( ferror(stdin) ){ FATAL("read-all failed"); return; }
+    if( !native_read_text(stdin,data) ){ FATAL("read-all failed"); return; }
     push_text( data );
   }*/
 }
@@ -25642,16 +25668,14 @@ function eval_file( name : TxtC ){
   /*c{
     Text source_code;
     Text filename = S()+ "lib/" + name;
-    int fd = open( filename.c_str(), O_RDONLY );
-    if( fd < 0 ){
+    FILE* file = fopen( filename.c_str(), "rb" );
+    if( !file ){
       FATAL( "Can't open file: " + filename );
       return;
     }
-    TxtC line;
-    while( ( line = fast_getline( fd ) ) != NULL ){
-      source_code += line;
-    }
-    close( fd );
+    bool valid = native_read_text(file,source_code);
+    fclose(file);
+    if( !valid ){ FATAL( "Can't read file: " + filename ); return; }
     current_eval_content = source_code;
     processor( "{}", "{}", source_code );
   }*/
@@ -26210,15 +26234,7 @@ static int native_cli_file( const char* filename ){
   FILE* file = fopen(filename,"rb");
   if( !file ){ fprintf(stderr,"Cannot open %s\n",filename); return 1; }
   Text source;
-  char buf[4097];
-  size_t n;
-  bool valid = true;
-  while( (n = fread(buf,1,4096,file)) != 0 ){
-    if( memchr(buf,0,n) ){ valid = false; break; }
-    buf[n]=0;
-    source += buf;
-  }
-  if( ferror(file) )valid=false;
+  bool valid = native_read_text(file,source);
   fclose(file);
   if( !valid ){ fprintf(stderr,"Cannot read text file %s\n",filename); return 1; }
   return native_cli_run(source.c_str(),filename,false);

@@ -61,6 +61,13 @@ try {
   ];
   fs.writeFileSync(path.join(tmp,'fixture.nox'),'~~\nto p 42 out. p\n');
   cliCases.push([['fixture.nox'],'',0,'42']);
+  // Cross several host-buffer growth boundaries and preserve exact bytes.
+  const largeInput='a'.repeat(4095)+'é\n'+'b'.repeat(16384);
+  cliCases.push([['-e','read-all out'],largeInput,0,largeInput]);
+  cliCases.push([['-e','read-all out'],'',0,'']);
+  fs.writeFileSync(path.join(tmp,'large.nox'),'~~ '+ 'x'.repeat(9000)+'\nto p 42 out. p');
+  cliCases.push([['large.nox'],'',0,'42']);
+
   for(const [args,input,status,expected] of cliCases){
     const r=run(exe,args,input,8000);
     assert.ifError(r.error);
