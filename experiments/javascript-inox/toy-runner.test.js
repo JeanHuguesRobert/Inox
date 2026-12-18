@@ -76,3 +76,17 @@ test('concatenative calculation does not use host object semantics', () => {
   const vm = createVM();
   assert.deepEqual(vm.evaluate('to cube dup dup * * . 3 cube'), [27]);
 });
+
+test('receiver-last indexed writes share aliases and support negative indices', () => {
+  const vm=createVM();
+  assert.deepEqual(vm.evaluate('to p 0 :stack make.extensible-object >s $s >alias 0 7 $s stack.put 1 8 $s array.put -1 9 $alias stack.put 0 $s stack.fetch 1 $alias stack.fetch. p'),[7,9]);
+  assert.equal(vm.CSP,0);
+});
+
+test('indexed writes distinguish reserved slots from unallocated gaps', () => {
+  const vm=createVM();
+  assert.deepEqual(vm.evaluate('to p 3 :array make.extensible-object >a 2 42 $a array.put $a stack.length 2 $a stack.fetch. p'),[3,42]);
+  assert.throws(()=>createVM().evaluate('to p 0 :array make.extensible-object >a 2 9 $a array.put. p'),/index out of range/);
+  assert.throws(()=>createVM().evaluate('to p 0 :array make.extensible-object >a -1 9 $a stack.put. p'),/index out of range/);
+  assert.throws(()=>createVM().evaluate('0 7 9 stack.put'),/expected index, value and receiver/);
+});

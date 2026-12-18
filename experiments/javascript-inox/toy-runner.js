@@ -761,7 +761,7 @@ export class VM {
       if(header.type!=='literal'||!Number.isInteger(header.value)||header.value<0)
         throw Error('invalid object capacity');
       vm.push({name:header.name,type:'object',
-        value:{klass:header.name,fields:[],extensible:true}});
+        value:{klass:header.name,fields:[],extensible:true,capacity:header.value}});
     });
     const objectPayload=cell=>{
       if(cell.type!=='object')throw Error('expected Inox object');
@@ -781,9 +781,34 @@ export class VM {
       if(index<0||index>=payload.fields.length)throw Error('stack.fetch, index out of range');
       vm.push(payload.fields[index]);
     });
+    // Keep logical length distinct from reserved capacity, as in AbstractInox.
+    const capacityOf=payload=>Math.max(payload.fields.length,payload.capacity??0);
+    const growCapacity=(payload,length)=>{
+      let capacity=capacityOf(payload);
+      while(capacity<length)capacity=capacity*2+1;
+      payload.capacity=capacity;
+    };
+    const indexedPut=(name,vm)=>{
+      if(vm.DSP<3)throw Error(name+': expected index, value and receiver');
+      const receiver=vm.peek(),indexCell=vm.cells[vm.data[vm.DSP-3]];
+      if(receiver.type!=='object'||indexCell.type!=='literal'||!Number.isInteger(indexCell.value))
+        throw Error(name+': expected index, value and receiver');
+      const payload=receiver.value,length=payload.fields.length;
+      let index=indexCell.value;
+      if(index<0)index+=length;
+      if(index<0||(index>=capacityOf(payload)&&(index!==length||!payload.extensible)))
+        throw Error(name+', index out of range');
+      vm.pop();const value=vm.pop();vm.pop();
+      growCapacity(payload,index+1);
+      while(payload.fields.length<=index)payload.fields.push({name:'',type:'void',value:null});
+      payload.fields[index]={...value};
+    };
+    p('stack.put',vm=>indexedPut('stack.put',vm));
+    p('array.put',vm=>indexedPut('array.put',vm));
     p('stack.push',vm=>{
       const payload=objectPayload(vm.pop()),value=vm.pop();
       if(!payload.extensible)throw Error("Can't extend a non extensible stack");
+      growCapacity(payload,payload.fields.length+1);
       payload.fields.push({...value});
     });
     const field=(obj,key)=>{
@@ -815,6 +840,7 @@ export class VM {
       if(found)Object.assign(found,value,{name:key});
       else{
         if(!payload.extensible)throw Error("Can't extend a non extensible map");
+        growCapacity(payload,payload.fields.length+1);
         payload.fields.push({...value,name:key});
       }
     });
