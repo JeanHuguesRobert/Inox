@@ -83,9 +83,17 @@ try {
   // Full L9 startup must be clean; no suppressed parser diagnostics.
   const l9Env={...env,INOX_WITH_L9:'1',INOX_NATIVE_HOST_EVENTS:'1'};
   const l9Output=s=>s;
+  const fastCases=[
+    ['factorial recursion','5 factorial out','120'],
+    ['gcd recursion','24 18 gcd out','6'],
+    ['local scope','to p 7 >x { $x } run out. p 42 out','742'],
+    ['terminal call depth','to leaf control-depth. to relay leaf. to p leaf relay = out. p','1'],
+    ['control stack relocation','to p control-stack-base >old 42 >x 2000 reserve-control-stack $old control-stack-base not= out 1 actor stack.fetch value-of control-stack-base = out $x out. p','1142'],
+    ['data stack relocation','to p data-stack-base >old "payload" 2000 reserve-data-stack $old data-stack-base not= out 0 actor stack.fetch value-of data-stack-base = out out. p','11payload'],
+    ['actor switch after relocation','to worker "value" >x 2000 reserve-control-stack 2000 reserve-data-stack l9-root .resume l9-dispatch-next $x out 0 actor stack.fetch value-of data-stack-base = out 1 actor stack.fetch value-of control-stack-base = out. to p l9-root .spawn( worker/ as-verb definition ) >kid $kid .resume l9-dispatch-next "R" out $kid .resume l9-dispatch-next $kid .done? out. p','Rvalue111'],
+  ];
   const l9Cases=[
-    ['fast factorial recursion','true fast! drop 5 factorial out','120'],
-    ['fast gcd recursion','true fast! drop 24 18 gcd out','6'],
+    ...fastCases.map(([name,source,expected])=>['fast '+name,'true fast! drop '+source,expected]),
 
     ['array method writes with exact stack effect','to p array[] >a data-depth >before 0 42 $a .set 0 $a .get out data-depth $before - out. p','420'],
     ['l9 stack effect','to p data-depth out "|" out l9 data-depth out "|" out drop data-depth out. p','0|1|0'],
@@ -258,5 +266,22 @@ try {
   }
   console.log('PASS TCP invalid server arguments (3 cases)');
   console.log('Native TCP/HTTP: 4/4 scenario groups');
+  // The production profile deliberately compiles diagnostics out. Exercise
+  // the same fast fixtures without paying for a second build on every run.
+  if(process.env.INOX_TEST_STATIC_FAST==='1'){
+    const fastExe=path.join(tmp,'inox-static-fast');
+    checked(run(process.env.CXX||'g++',['-std=c++17','-O2','-DINOX_FAST',path.join(tmp,'builds/inox.cpp'),'-o',fastExe],'',45000),'static fast compilation');
+    const startup=run(fastExe,['-e','42 out'],'',8000);
+    checked(startup,'static fast startup');
+    assert.equal(startup.stdout.replace(/^cli-stdlib\.nox \(basic old-school\) loaded/,''),'42');
+    for(const [name,source,expected] of fastCases){
+      const r=spawnSync(fastExe,['-e',source],{cwd:tmp,env:l9Env,encoding:'utf8',timeout:8000,maxBuffer:2*1024*1024});
+      checked(r,'static fast '+name);
+      assert.equal(r.stdout,expected,name);
+      console.log('PASS static fast '+name);
+    }
+    console.log('Native static fast: '+(fastCases.length+1)+'/'+(fastCases.length+1));
+  }
+
   console.log('Native bootstrap and compiled verbs: '+cases.length+'/'+cases.length);
 } finally {fs.rmSync(tmp,{recursive:true,force:true});}

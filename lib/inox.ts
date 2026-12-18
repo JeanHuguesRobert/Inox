@@ -18588,36 +18588,6 @@ function run(){
   let i;
   let t;
   let n;
-  /*c{
-    #ifdef INOX_FAST
-      #define INOX_FAST_RUN
-      #define RUN_FAST_FAST
-    #endif
-    #ifdef INOX_FAST_RUN
-      #undef  INOX_FAST_RUN
-      #define INOX_FAST_RUN true
-     #else
-      #define INOX_FAST_RUN false
-    #endif
-    u64 w64;
-    // #define RUN_DEBUG
-    #ifdef RUN_DEBUG
-      u32 debug_info;
-      u32 debug_type;
-      i32 debug_value;
-      u32 debug_name;
-    #endif
-  }*/
-
-  // ToDo: fast_ip, fast_csp, fast_tos when hand optimized machine code?
-  /*c{
-    #ifdef RUN_FAST_FAST
-      let fast_ip  = IP;
-      let fast_csp = CSP;
-      let fast_tos = TOS;
-    #endif
-  }*/
-
   //c/ goto loop;
   //c/ break_loop: if( 0 )
   loop: while( true ){
@@ -18642,317 +18612,32 @@ function run(){
     // That way, checking IP in the tight loop is not needed anymore
     while( remaining_instructions_credit-- ){
 
-      // The non debug loop is realy short
-      // It should be hand optimized in machine code
-      if(
-        ! de
-        //c/ || INOX_FAST_RUN
-      ){
-
-        if(
-          /*c{
-            #ifdef RUN_FAST_FAST
-              ! fast_ip
-            #else
-              !IP
-            #endif
-          }*/
-          /**/ !IP
-        ){
-          /**/ break loop;
-          //c/ goto break_loop;
+      // Fast dispatch omits diagnostics, not language semantics. Use the
+      // live registers: primitives and stack reservations can relocate them.
+      // INOX_FAST makes de a compile-time constant; no mode branch remains.
+      if( ! de ){
+        /**/ if( ! IP )break loop;
+        //c/ if( ! IP )goto break_loop;
+        i = info_of( IP );
+        if( i == 0x0000 ){
+          primitive_return();
+          continue;
         }
-
-        // Fast C++ version, using a 64 bits read
-        /*c{
-
-          #ifdef RUN_DEBUG
-            bug( S()
-              + "\nRUN_DEBUG IP: "
-              + dump_stacks()
-              + NL + inox_machine_code_cell_as_text( IP )
-            );
-            debug_info  = info_of(  IP );
-            debug_type  = type_of(  IP );
-            debug_name  = name_of(  IP );
-            debug_value = value_of( IP );
-          #endif
-
-          // Read 64 bits at once, faster that reading 32 bits twice
-          w64 = *(u64*)to_ptr(
-            #ifdef RUN_FAST_FAST
-              fast_ip
-            #else
-              IP
-            #endif
-          );
-
-          // void:void is a special case, return to the caller
-          if( w64 == 0 ){
-
-            #ifdef RUN_DEBUG
-              mand_eq( debug_type,  type_void );
-              mand_eq( debug_name,  tag_void );
-              mand_eq( debug_value, 0 );
-            #endif
-
-            // The new IP is at the top of the control stack
-            #ifdef RUN_FAST_FAST
-              fast_ip = *(Cell*)to_ptr( fast_csp );
-            #else
-              IP      = *(Cell*)to_ptr( CSP );
-            #endif
-
-            #ifdef RUN_DEBUG
-              mand_eq( IP, value_of( CSP ) );
-              mand_eq( type_of( CSP ), type_ip );
-            #endif
-
-            // Clear the top of the control stack
-            // ToDo: really necessary?
-            // *(u64*)( CSP << 3 ) = 0;
-
-            #ifdef RUN_DEBUG
-              mand_eq( tag_void, 0 );
-              mand_eq( name_of( CSP ), tag_void );
-              mand_eq( type_of( CSP ), type_void );
-              mand_eq( value_of( CSP ), 0 );
-            #endif
-
-            // Pop operation on the control stack
-            #ifdef RUN_FAST_FAST
-              fast_csp--;
-            #else
-              CSP--;
-            #endif
-
-            // All done
-            continue;
-          }
-
-          #if INOX_IS_LITTLE_ENDIAN
-            t = w64 >> 61;
-          #else
-            #error "Not implemented"
-          #endif
-          #ifdef RUN_DEBUG
-            mand_eq( t, debug_type );
-          #endif
-
-          // Primitives
-          if( t == type_primitive ){
-
-            // By default, the next instruction is the next one
-            #ifdef RUN_FAST_FAST
-              fast_ip++;
-            #else
-              IP++;
-            #endif
-
-            #ifdef RUN_DEBUG
-              mand_eq( w64 >> 32, debug_info );
-              mand_eq( w64 >> 32, debug_name );
-            #endif
-
-            // Note: primitives can change IP
-            #ifdef RUN_FAST_FAST
-              IP  = fast_ip;
-              CSP = fast_csp;
-              TOS = fast_tos;
-            #endif
-            // Packed info contains the type as well as the primitive tag.
-            get_primitive( unpack_name( w64 >> 32 ) )();
-            #ifdef RUN_FAST_FAST
-              fast_ip  = IP;
-              fast_csp = CSP;
-              fast_tos = TOS;
-            #endif
-
-            // All done
-            continue;
-
-          // Verbs
-          }else if( t == type_verb ){
-
-            // Make room for the return address
-            #ifdef RUN_FAST_FAST
-              fast_csp++;
-            #else
-              CSP++;
-            #endif
-
-            // Setup return address, named to help debugging
-            *(u64*)to_ptr(
-              #ifdef RUN_FAST_FAST
-                fast_csp
-              #else
-                CSP
-              #endif
-            ) = (
-              #ifdef RUN_FAST_FAST
-                fast_ip
-              #else
-                IP
-              #endif
-            + 1 ) | w64 & 0xffffffff00000000;
-
-            #ifdef RUN_DEBUG
-              mand_eq( value_of( CSP ), IP + 1 );
-              mand_eq( name_of(  CSP ), debug_name );
-              mand_eq( type_of(  CSP ), debug_type );
-              mand_eq( value_of( IP  ), w64 & 0xffffffff );
-            #endif
-
-            #if INOX_IS_LITTLE_ENDIAN
-              #ifdef RUN_FAST_FAST
-                fast_ip
-              #else
-                IP
-              #endif
-              = w64 & 0xffffffff;
-            #else
-              #error "Not implemented"
-            #endif
-            // Forward references (including recursion) are late-bound in
-            // both execution modes; zero is not an executable target.
-            #ifdef RUN_FAST_FAST
-              if( fast_ip == 0 )fast_ip = definition_of( unpack_name( w64 >> 32 ) );
-            #else
-              if( IP == 0 )IP = definition_of( unpack_name( w64 >> 32 ) );
-            #endif
-
-            #ifdef RUN_DEBUG
-              mand_eq( IP, debug_value );
-            #endif
-
-            // All done
-            continue;
-
-          // Literals
-          }else{
-
-            // Make room for the literal on the data stack
-            #ifdef RUN_FAST_FAST
-              fast_tos++;
-            #else
-              TOS++;
-            #endif
-
-            // Raw copy
-            #if INOX_IS_LITTLE_ENDIAN
-              *(u64*)to_ptr(
-                #ifdef RUN_FAST_FAST
-                  fast_tos
-                #else
-                  TOS
-                #endif
-              ) = w64;
-            #else
-              #error "Not implemented"
-            #endif
-
-            #ifdef RUN_DEBUG
-              mand_eq( value_of( TOS ), value_of( IP ) );
-              mand_eq( info_of(  TOS ), info_of(  IP ) );
-              mand_eq( name_of(  TOS ), name_of(  IP ) );
-            #endif
-
-            // Increment the reference counter when needed
-            if( t >= type_reference ){
-
-              #ifdef RUN_DEBUG
-                mand( t == type_reference );
-                mand( is_sharable( IP ) );
-              #endif
-
-              #if INOX_IS_LITTLE_ENDIAN
-                #ifdef RUN_DEBUG
-                  mand_eq( (u32) w64, value_of( TOS ) );
-                #endif
-                // The reference counter is before the value, before the size
-                ( *(u32*)to_ptr( ( (u32) w64 ) - 2 * ONE ) )++;
-              #else
-                #error "Not implemented"
-              #endif
-
-              #ifdef RUN_DEBUG
-                mand_neq(
-                  name_of( value_of( TOS ) - 2 * ONE ),
-                  tag_dynamic_next_area
-                );
-              #endif
-
-            }else{
-              #ifdef RUN_DEBUG
-                mand( ! is_sharable( IP ) );
-              #endif
-            }
-
-            // Double check
-            #ifdef RUN_DEBUG
-              mand_eq( value_of( TOS ), value_of( IP ) );
-              mand_eq( info_of(  TOS ), info_of(  IP ) );
-              mand_eq( name_of(  TOS ), name_of(  IP ) );
-            #endif
-
-            // Move to next instruction
-            #ifdef RUN_FAST_FAST
-              fast_ip++;
-            #else
-              IP++;
-            #endif
-
-            // All done
-            continue;
-          }
-
-          // Never reached
-          assert( false );
-          continue;
-
-        }*/
-
-        /*ts{*/
-          i = info_of( IP );
-          if( i == 0x0000 ){
-            // fast_ip = value_of( CSP );
-            IP  = value_of( CSP );
-            reset( CSP );
-            CSP -= ONE;
-            continue;
-          }
-          t = unpack_type( i );
-          // If primitive
-          if( t == type_primitive ){
-            // fast_ip += ONE;
-            // IP  = fast_ip;
-            IP += ONE;
-            // CSP = fast_csp;
-            // TOS = fast_tos;
-            get_primitive( unpack_name( i ) )();
-            // fast_ip  = IP;
-            // fast_csp = CSP;
-            // fast_tos = TOS;
-          // If Inox defined word
-          }else if( t == type_verb ){
-            // fast_csp += ONE;
-            CSP += ONE;
-            n = unpack_name( i );
-            // ToDo: should avoid pack() here, ie push a verb onto csp
-            init_cell( CSP, IP + ONE, pack( type_ip, n ) );
-            // #41: match the checked loop's late-binding semantics.
-            IP = value_of( IP );
-            if( IP == 0 )IP = definition_of( n );
-          // If literal
-          }else{
-            // fast_tos += ONE;
-            TOS += ONE;
-            // ToDo: should inline copy_cell() here
-            copy_cell( IP, TOS );
-            IP += ONE;
-          }
-          continue;
-        /*}*/
+        t = unpack_type( i );
+        if( t == type_primitive ){
+          IP += ONE;
+          get_primitive( unpack_name( i ) )();
+        }else if( t == type_verb ){
+          n = unpack_name( i );
+          if( info_of( IP + ONE ) != 0x0000 )defer( n, IP + ONE );
+          IP = value_of( IP );
+          if( IP == 0 )IP = definition_of( n );
+        }else{
+          TOS += ONE;
+          copy_cell( IP, TOS );
+          IP += ONE;
+        }
+        continue;
 
       // The debug mode version has plenty of checks and traces
       }else{

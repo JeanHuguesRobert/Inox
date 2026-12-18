@@ -390,6 +390,6 @@ to speed-index
     swap " ms" &
     & out
   };
-speed-index
+~~ speed-index is an explicit diagnostic, not part of runtime startup.
 
 ~~ forth.nox comes next
