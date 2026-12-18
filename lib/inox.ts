@@ -5081,7 +5081,7 @@ function allocate_area( klass : Tag , sz : Size ) : Area {
   }
 
   // Search in "per length" free lists if size is small enough
-  if( adjusted_size < small_areas_length_limit * size_of_cell ){
+  if( adjusted_size < ( small_areas_length_limit + 2 ) * size_of_cell ){
     let length = to_cell( adjusted_size ) - 2;
     let small_free_area = all_free_lists_by_area_length[ length ];
     if( small_free_area ){
@@ -5185,7 +5185,7 @@ function allocate_area( klass : Tag , sz : Size ) : Area {
       let remaining_area = area + to_cell( adjusted_size );
       area_set_size( remaining_area, remaining_size );
       // If the remaining size is small, move it to one of the small area lists
-      if( remaining_size < small_areas_length_limit * size_of_cell ){
+      if( remaining_size < ( small_areas_length_limit + 2 ) * size_of_cell ){
         let remaining_length = to_cell( remaining_size ) - 2;
         area_set_next( remaining_area, all_free_lists_by_area_length[ remaining_length ] );
         all_free_lists_by_area_length[ remaining_length ] = remaining_area;
@@ -5397,41 +5397,27 @@ function area_free( area : Area ){
   // Fix the size to match the length, including the headers
   area_set_size( area, ( len + 2 ) * size_of_cell );
 
-  // If the area is the last allocated one, coalesce it with the rest
-  if( area + len * ONE == the_first_free_area ){
-    debugger;
-    const rest_length = area_length( the_first_free_area );
-    const new_length = len + rest_length;
-    area_set_size( area, new_length * size_of_cell );
-    area_turn_free( area, the_first_free_area );
-    // Clear the now useless headers so that long area is totally empty
-    alloc_de&&mand_eq(
-      header_of_area( the_first_free_area ),
-      header_of_area( area ) + len * ONE
-    );
-    reset( header_of_area( the_first_free_area ) );
-    reset( header_of_area( the_first_free_area ) + ONE );
-    alloc_de&&mand_empty_area( area );
-    the_first_free_area = area;
-    alloc_de&&mand( area_is_free( the_first_free_area ) );
-    return;
-  }
-
-  // If the first free area is right before the area, coalesce them
-  if( the_first_free_area + area_length( the_first_free_area ) * ONE == area){
-    debugger;
-    const rest_length = area_length( the_first_free_area );
-    const new_length = len + rest_length;
-    area_set_size( the_first_free_area, new_length * size_of_cell );
-    // Clear the now useless headers so that long area is totally empty
-    alloc_de&&mand_eq(
-      header_of_area( the_first_free_area ) + new_length * ONE,
-      header_of_area( area ) + len * ONE
-    );
-    reset( header_of_area( area ) );
-    reset( header_of_area( area ) + ONE );
-    alloc_de&&mand_empty_area( the_first_free_area );
-    return;
+  // Adjacent areas are separated by their full size, including headers.
+  // Preserve the successor of the merged free-list head in both directions.
+  if( the_first_free_area ){
+    const head = the_first_free_area;
+    const size = area_size( area );
+    const head_size = area_size( head );
+    if( area + to_cell( size ) == head ){
+      const successor = area_next( head );
+      reset( header_of_area( head ) );
+      reset( header_of_area( head ) + ONE );
+      area_set_size( area, size + head_size );
+      area_turn_free( area, successor );
+      the_first_free_area = area;
+      return;
+    }
+    if( head + to_cell( head_size ) == area ){
+      reset( header_of_area( area ) );
+      reset( header_of_area( area ) + ONE );
+      area_set_size( head, head_size + size );
+      return;
+    }
   }
 
   // Add to a "per length" free list if small enough area
