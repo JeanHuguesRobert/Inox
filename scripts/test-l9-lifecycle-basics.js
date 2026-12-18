@@ -12,8 +12,8 @@ import {fileURLToPath} from 'node:url';
 const cwd=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const cases=[
   ['empty list iteration preserves continuation','to p list[] .each{ "X" out } "Z" out. p','Z'],
-  ['list iteration reads indexed stack entries','to p list[] >xs $xs 5 stack.push $xs 7 stack.push $xs .each{ out } "Z" out. p','57Z'],
-  ['list iteration preserves text','to p list[] >xs $xs "hi" stack.push $xs "there" stack.push $xs .each{ out } "Z" out. p','hithereZ'],
+  ['list iteration reads indexed stack entries','to p list[] >xs 5 $xs stack.push 7 $xs stack.push $xs .each{ out } "Z" out. p','57Z'],
+  ['list iteration preserves text','to p list[] >xs "hi" $xs stack.push "there" $xs stack.push $xs .each{ out } "Z" out. p','hithereZ'],
   ['root cancellation changes state','to p l9-root .cancel l9-root .canceled? out. p','1'],
   ['root cancellation is idempotent','to p l9-root .cancel l9-root .cancel l9-root .canceled? out. p','1'],
   ['root remains unfinished when canceled','to p l9-root .cancel l9-root .done? out. p','0'],

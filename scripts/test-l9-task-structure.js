@@ -47,21 +47,21 @@ const cases = [
 
   ['extensible object setter', 'to p task/ make{ "root" :label } >v "OK" $v .label! $v .label out. p', 'OK'],
   ['direct object setter', 'to p task/ make{ "root" :label } >v "OK" $v label/ object.! $v .label out. p', 'OK'],
-  ['array push stores length', 'to p array[] >xs $xs 1 array.push $xs 2 array.push $xs array.length out. p', '2'],
-  ['array get preserves retrieved values', 'to p array[] >xs $xs 1 array.push $xs 2 array.push 0 $xs array.get out 1 $xs array.get out. p', '12'],
+  ['array push stores length', 'to p array[] >xs 1 $xs array.push 2 $xs array.push $xs array.length out. p', '2'],
+  ['array get preserves retrieved values', 'to p array[] >xs 1 $xs array.push 2 $xs array.push 0 $xs array.get out 1 $xs array.get out. p', '12'],
   ['empty array iterator is a no-op', 'to p array[] .each{ "X" out } "Z" out. p', 'Z'],
-  ['array iteration yields its items', 'to p array[] >xs $xs 1 array.push $xs 2 array.push $xs .each{ out } "Z" out. p', '12Z'],
-  ['array iteration preserves text values', 'to p array[] >xs $xs "hi" array.push $xs "there" array.push $xs .each{ out } "Z" out. p', 'hithereZ'],
-  ['stack fetch uses index after header', 'to p stack[] >xs $xs 5 stack.push $xs 7 stack.push 0 $xs stack.fetch out 1 $xs stack.fetch out. p', '57'],
-  ['array grows to 100 elements', 'to p array[] >xs from: 1 to: 100 do: { $xs ii array.push }; 0 $xs array.get out 99 $xs array.get out $xs array.length out. p', '1100100'],
-  ['stack grows to 100 elements', 'to p stack[] >xs from: 1 to: 100 do: { $xs ii stack.push }; 0 $xs stack.fetch out 99 $xs stack.fetch out $xs stack.length out. p', '1100100'],
+  ['array iteration yields its items', 'to p array[] >xs 1 $xs array.push 2 $xs array.push $xs .each{ out } "Z" out. p', '12Z'],
+  ['array iteration preserves text values', 'to p array[] >xs "hi" $xs array.push "there" $xs array.push $xs .each{ out } "Z" out. p', 'hithereZ'],
+  ['stack fetch uses index after header', 'to p stack[] >xs 5 $xs stack.push 7 $xs stack.push 0 $xs stack.fetch out 1 $xs stack.fetch out. p', '57'],
+  ['array grows to 100 elements', 'to p array[] >xs from: 1 to: 100 do: { ii $xs array.push }; 0 $xs array.get out 99 $xs array.get out $xs array.length out. p', '1100100'],
+  ['stack grows to 100 elements', 'to p stack[] >xs from: 1 to: 100 do: { ii $xs stack.push }; 0 $xs stack.fetch out 99 $xs stack.fetch out $xs stack.length out. p', '1100100'],
   // 2026-11-24: scheduling relies on queue.pull preserving both FIFO order
   // and the original stack/reference ownership, even for a sole-owner queue.
-  ['queue pull FIFO keeps remaining queue valid', 'to p queue[] >q $q 7 queue.enqueue $q 8 queue.enqueue $q queue.pull out $q queue.pull out $q queue.length out. p', '780'],
-  ['queue pull a sole-owned queue', 'to p queue[] >q $q 9 queue.enqueue $q queue.pull out. p', '9'],
-  ['array.put replaces element in extensible array', 'to p array[] >xs $xs 5 array.push $xs 0 7 array.put 0 $xs array.get out. p', '7'],
-  ['array.put can release a referenced value', 'to p array[] >xs $xs l9-root array.push $xs 0 _ array.put 0 $xs array.get type-of out. p', 'void'],
-  ['array.put preserves subsequent elements', 'to p array[] >xs $xs 5 array.push $xs 8 array.push $xs 0 7 array.put 0 $xs array.get out 1 $xs array.get out. p', '78'],
+  ['queue pull FIFO keeps remaining queue valid', 'to p queue[] >q 7 $q queue.enqueue 8 $q queue.enqueue $q queue.pull out $q queue.pull out $q queue.length out. p', '780'],
+  ['queue pull a sole-owned queue', 'to p queue[] >q 9 $q queue.enqueue $q queue.pull out. p', '9'],
+  ['array.put replaces element in extensible array', 'to p array[] >xs 5 $xs array.push 0 7 $xs array.put 0 $xs array.get out. p', '7'],
+  ['array.put can release a referenced value', 'to p array[] >xs l9-root $xs array.push 0 _ $xs array.put 0 $xs array.get type-of out. p', 'void'],
+  ['array.put preserves subsequent elements', 'to p array[] >xs 5 $xs array.push 8 $xs array.push 0 7 $xs array.put 0 $xs array.get out 1 $xs array.get out. p', '78'],
 
 
 ];

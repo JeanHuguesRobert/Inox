@@ -782,7 +782,7 @@ export class VM {
       vm.push(payload.fields[index]);
     });
     p('stack.push',vm=>{
-      const value=vm.pop(),payload=objectPayload(vm.pop());
+      const payload=objectPayload(vm.pop()),value=vm.pop();
       if(!payload.extensible)throw Error("Can't extend a non extensible stack");
       payload.fields.push({...value});
     });

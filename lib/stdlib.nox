@@ -89,46 +89,47 @@ to lcm  >b >a               ~~ a b -- lcm  via lcm(a,b) = a*b / gcd(a,b)
 to text.empty?      text.none? .
 to text.not-empty?  text.some? .
 
-~~ text.find takes ( needle text -- index|void ); text.contains? is the
-~~ Smalltalk-style predicate with the more natural ( text needle ) order.
-to text.contains?   swap text.find void? not .
+~~ The L9 class defines text.contains? with receiver last (needle text).
 
 ~~ text.lowercase / text.uppercase -- long forms for text.low / text.up
 to text.lowercase   text.low .
 to text.uppercase   text.up .
 
-~~ text.repeat ( text n -- repeated ) -- concatenate text n times
-to text.repeat
-  >count >src
+~~ GPT-6.2 under JHR, #34: qualified flat helpers take receiver first;
+~~ the class adapters below use the AbstractInox receiver-last protocol.
+~~ Explicit iterative loops keep the caller's continuation and stack intact.
+to stdlib-text-repeat  >count >src
   "" >result
-  from: 1 to: $count do: { $result $src text.join >result! }
+  while: { $count 0 > } do: {
+    $result $src text.join >result!
+    $count -- >count!
+  };
   $result.
 
-~~ text.replace ( text old new -- result )
-~~ Simple non-recursive single-pass replacement.
-to text.replace  >new >old >src
+~~ Replace non-overlapping literal occurrences, left to right.
+~~ Empty pattern is rejected rather than leaving an unproductive loop.
+to stdlib-text-replace  >new >old >src
+  if: ( $old text.none? ) then: { /empty-replace-pattern raise };
   "" >result
-  loop{
-    $src text.find( $old ) >index
-    break-unless( $index something? )
-    $src text.cut( $index ) >prefix
-    $result $prefix text.join >result!
-    $result $new text.join >result!
-    $src text.but( $index $old text.length + ) >src!
-  }
+  $old $src text.find >index
+  while: { $index something? } do: {
+    $result $index $src text.cut text.join $new text.join >result!
+    $index $old text.length + $src text.but >src!
+    $old $src text.find >index!
+  };
   $result $src text.join.
 
-~~ text.split ( text sep -- array-of-parts )
-to text.split  >sep >src
+~~ Split on a nonempty literal separator, preserving empty fields.
+to stdlib-text-split  >sep >src
+  if: ( $sep text.none? ) then: { /empty-split-separator raise };
   array[] >parts
-  loop{
-    $src text.find( $sep ) >index
-    break-unless( $index something? )
-    $src text.cut( $index ) >head
-    $parts $head stack.push drop
-    $src text.but( $index $sep text.length + ) >src!
-  }
-  $parts $src stack.push drop
+  $sep $src text.find >index
+  while: { $index something? } do: {
+    $index $src text.cut $parts stack.push
+    $index $sep text.length + $src text.but >src!
+    $sep $src text.find >index!
+  };
+  $src $parts stack.push
   $parts.
 
 ~~ text.join-by ( array sep -- text )
@@ -145,12 +146,6 @@ to text.join-by  >sep >arr
     $result $item text.join >result!
   }
   $result.
-
-~~ text.starts-with? ( text prefix -- bool )  natural order
-to text.starts-with?  swap text.start-with? .
-
-~~ text.ends-with? ( text suffix -- bool )  natural order
-to text.ends-with?    swap text.end-with? .
 
 ~~ text.trim-left ( text -- text )
 to text.trim-left
@@ -291,22 +286,21 @@ to initialize-stdlib-classes
   not-empty?/method{ text.not-empty? }
   lowercase/method{ text.lowercase }
   uppercase/method{ text.uppercase }
-  starts-with?/method{ text.starts-with? }
-  ends-with?/method{ text.ends-with? }
+  starts-with?/method{ text.start-with? }
+  ends-with?/method{ text.end-with? }
   trim-left/method{ text.trim-left }
   trim-right/method{ text.trim-right }
   trim/method{ text.trim-left text.trim-right }
-  contains?/method{ text.contains? }
-  repeat/method{ text.repeat }
-  replace/method{ text.replace }
-  split/method{ text.split }
+  contains?/method{ text.find void? not }
+  repeat/method{ swap stdlib-text-repeat }
+  replace/method{ >receiver >new >old $receiver $old $new stdlib-text-replace }
+  split/method{ swap stdlib-text-split }
   }
 
   stack/class{
   empty?/method{ stack.empty? }
   some?/method{ stack.some? }
   peek/method{ stack.peek }
-  push/method{ swap stack.push }
   pop/method{ stack.pop }
   length/method{ stack.length }
   clear/method{ stack.clear }
@@ -316,20 +310,17 @@ to initialize-stdlib-classes
   empty?/method{ array.empty? }
   some?/method{ array.some? }
   peek/method{ array.peek }
-  push/method{ swap stack.push }
   pop/method{ stack.pop }
   length/method{ array.length }
   clear/method{ stack.clear }
   get/method{ array.get }
-  ~~ Receiver is on top at method entry, array.put expects (array index value).
-  set/method{ >receiver >value >index $receiver $index $value array.put }
+  set/method{ array.put }
   }
 
   list/class{
   empty?/method{ list.empty? }
   some?/method{ list.some? }
   peek/method{ list.peek }
-  push/method{ swap stack.push }
   pop/method{ stack.pop }
   length/method{ list.length }
   clear/method{ list.clear }
@@ -338,7 +329,6 @@ to initialize-stdlib-classes
   queue/class{
   empty?/method{ queue.empty? }
   some?/method{ queue.some? }
-  enqueue/method{ swap queue.enqueue }
   dequeue/method{ queue.dequeue }
   length/method{ queue.length }
   clear/method{ queue.clear }

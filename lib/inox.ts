@@ -3894,7 +3894,7 @@ function tpre( pre : ConstText, txt : ConstText ) : boolean {
 function tsuf( suf : ConstText, txt : ConstText ) : boolean {
   /**/ return txt.endsWith( suf );
   // ToDo: implement txt.ends_with( suf )
-  //c/ return txt.rfind( suf ) == txt.length() - suf.length();
+  //c/ return suf.length() <= txt.length() && txt.rfind( suf ) == txt.length() - suf.length();
 }
 
 
@@ -16419,14 +16419,20 @@ primitive( "stack.pop", primitive_stack_pop );
  */
 
 function primitive_stack_push(){
-  const value_cell = pop();
-  const target = pop_reference();
-  // 2026-11-23 - GPT-6 coding agent under Jean Hugues Noel Robert.
-  // The former inline implementation wrote the first item into the length
-  // header (index 0) and bypassed capacity growth. stack_push() already
-  // implements indexed storage after the header and extension of the area.
+  // AbstractInox: ( value receiver -- ). The receiver owns the backing
+  // allocation until the transfer has completed, including a sole owner.
+  if( TOS - ACTOR_data_stack < 2 * ONE || !is_a_reference( TOS ) ){
+    FATAL( "stack.push: expected value and receiver" );
+    return;
+  }
+  const target_cell = TOS;
+  const value_cell = TOS - ONE;
+  const target = reference_of( target_cell );
   stack_push( target, value_cell );
+  clear( target_cell );
+  TOS -= 2 * ONE;
 }
+
 primitive( "stack.push", primitive_stack_push );
 
 
@@ -16972,39 +16978,41 @@ primitive( "queue.clear", primitive_queue_clear );
  *  array.put - set the value of the nth element
  */
 
-function primitive_array_put(){
-  const value_cell = TOS;
-  const index_cell = TOS - ONE;
-  check_de&&mand_integer( index_cell );
-  let   index = value_of( index_cell );
-  const array_cell = TOS - 2 * ONE;
-  check_de&&mand_reference( array_cell );
-  // 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
-  // array[] is a forwarding (extensible) reference to its actual elements.
-  // The former code wrote to the one-cell forwarding area instead of the
-  // backing array, so array.put silently failed and damaged the wrapper.
-  const outer = reference_of( array_cell );
-  const array = type_of( outer ) == type_reference
-    ? reference_of( outer ) : outer;
-  const array_length = value_of( array );
-  const array_capacity = to_cell( area_size( array ) ) - 1; // header excluded
-  // Handle negative indices
-  if( index < 0 ){
-    index += array_length;
-  }
-  if( index >= array_capacity ){
-    FATAL( "array.put, index out of range" );
+// AbstractInox indexed mutation: ( index value receiver -- ).
+// One implementation for stack.put and array.put in every profile.
+function indexed_put( name : ConstText ){
+  if( TOS - ACTOR_data_stack < 3 * ONE
+      || !is_a_reference( TOS ) || type_of( TOS - 2 * ONE ) != type_integer ){
+    FATAL( S() + name + ": expected index, value and receiver" );
     return;
   }
-  move_cell( value_cell, array + ( index + 1 ) * ONE );
-  if( index >= array_length ){
-    set_value( array, index + 1 );
+  const array_cell = TOS;
+  const value_cell = TOS - ONE;
+  const index_cell = TOS - 2 * ONE;
+  const outer = reference_of( array_cell );
+  const length = stack_length( outer );
+  const capacity = stack_capacity( outer );
+  let index = value_of( index_cell );
+  if( index < 0 )index += length;
+  // Actual capacity excludes BOTH area headers and the length Cell.
+  // Allow append to an extensible array, including its initial zero capacity;
+  // retain writes into already allocated slots, but do not invent sparse growth.
+  if( index < 0 || ( index >= capacity
+      && ( index != length || !stack_is_extended( outer ) ) ) ){
+    FATAL( S() + name + ", index out of range" );
+    return;
   }
+  // Existing shared growth/move logic retains the forwarding object's identity.
+  stack_put( outer, index, value_cell );
   clear( array_cell );
-  reset( value_cell );
   reset( index_cell );
   TOS -= 3 * ONE;
 }
+
+function primitive_array_put(){
+  indexed_put( "array.put" );
+}
+
 primitive( "array.put", primitive_array_put );
 
 
@@ -17022,7 +17030,7 @@ function primitive_array_get(){
   if( index < 0 ){
     index += array_length;
   }
-  if( index >= array_length ){
+  if( index < 0 || index >= array_length ){
     FATAL( "array.get, index out of range" );
     return;
   }
@@ -17058,7 +17066,7 @@ primitive( "array.length", primitive_array_length );
  */
 
 function primitive_array_capacity(){
-  const array_capacity = stack_capacity( TOS );
+  const array_capacity = stack_capacity( reference_of( TOS ) );
   clear_top();
   set_top_integer( tag_capacity, array_capacity );
 }
@@ -18191,6 +18199,8 @@ function primitive_run_method_by_name(){
   if( ! tag_exists( auto_ ) ){
     // If not, use tag /interpret
     push_text( auto_ );
+    // Unknown name becomes the argument to interpret, not its receiver.
+    primitive_swap();
     run_method( tag_interpret );
   }else{
     // Use existing tag
@@ -21006,18 +21016,12 @@ primitive( "make.stack", primitive_stack_new );
 
 /*
  *  stack.put - put value at index in a stack object (for arrays).
- *  usage: val idx stk stack.put
+ *  usage: index value receiver stack.put
  */
 function primitive_stack_put(){
-  // usage: val idx stk stack.put
-  let target = pop_reference();  // stk
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
-  const index = pop_integer();   // idx
-  const value_cell = pop();      // val
-  stack_put( target, index, value_cell );
+  indexed_put( "stack.put" );
 }
+
 primitive( "stack.put", primitive_stack_put );
 
 
@@ -24298,68 +24302,37 @@ const tag_run_at_method = tag( "run-@method" );
  */
 
 function primitive_run_at_method(){
-
-  // The stack holds the target, named :it
-  // Then the tags to follow to reach the final target
+  // Compiler-internal protocol: args... receiver path-tag... method-tag count.
+  // An explicit count avoids confusing a member named "it" with the receiver.
+  const count = pop_integer();
+  if( count < 1 || count >= TOS - ACTOR_data_stack ){
+    FATAL( "run-@method: missing receiver or method" );
+    return;
+  }
   const top = TOS;
-
-  // First lookup for the :it value
-  let it_ptr = TOS;
-  while( true ){
-    if( name_of( it_ptr ) == tag_it )break;
-    // Check stack limit
-    if( stack_de && ( it_ptr == ACTOR_data_stack ) ){
-      FATAL( "run-@method-block: no :it found" );
+  const target = top - count;
+  let ii = target + ONE;
+  while( ii < top ){
+    const member = eat_tag( ii );
+    if( !is_a_reference( target ) ){
+      FATAL( "run-@method: path target is not an object" );
       return;
     }
-    it_ptr -= ONE;
-  }
-  const ntags = top - it_ptr;
-
-  // There should be at least one tag, it is the name of the method
-  if( check_de && ntags < 1 ){
-    FATAL( "run-@method-block: no method name found" );
-    return;
-  }
-
-  // Then lookup for the parameters
-  const stack_ptr = it_ptr - ONE;
-  // Check stack limit
-  if( stack_de && ( stack_ptr <= ACTOR_data_stack ) ){
-    FATAL( "run-@method-block: no block found" );
-    return;
-  }
-
-  // Now let's follow the path
-  let ii = 1;
-  let final_it_ptr = it_ptr;
-  let new_ptr;
-  let tag;
-  while( ii < ntags ){
-    tag = eat_tag( it_ptr + ii );
-    new_ptr = object_get( final_it_ptr, tag );
-    if( new_ptr == 0 ){
-      FATAL( "Object variable not found, named " + tag_as_text( tag ) );
+    const ptr = object_get( reference_of( target ), member );
+    if( ptr == 0 ){
+      FATAL( "Object variable not found, named " + tag_as_text( member ) );
       return;
     }
-    clear( final_it_ptr );
-    final_it_ptr = new_ptr;
-    ii += 1;
+    // Copy before clearing the previous owner: ptr may reside inside it.
+    copy_cell( ptr, the_tmp_cell );
+    move_cell( the_tmp_cell, target );
+    ii += ONE;
   }
-
-  // Get the name of the method to run
-  const method_tag = eat_tag( it_ptr + ii );
-
-  // Schedule the method to run
-  run_target_method( final_it_ptr, method_tag );
-
-  // It will have an :it variable
-  make_local_it( final_it_ptr );
-
-  // The parameters will be at the top of the stack
-  TOS = stack_ptr;
-
+  const method = eat_tag( top );
+  TOS = target;
+  run_method( method );
 }
+
 primitive( "run-@method", primitive_run_at_method );
 
 
@@ -24368,7 +24341,9 @@ function eval_path( path : ConstText ){
   let auto_ = path;
   let auto_head = path;
   let tail = 0;
+  let count = 0;
   while( tlen( auto_ ) != 0 ){
+    count += 1;
     tail = tidx( auto_, "." );
     if( tail == -1 ){
       eval_do_tag_literal( auto_ );
@@ -24378,6 +24353,7 @@ function eval_path( path : ConstText ){
     auto_ = tbut( tbut( auto_, tail ), 1 );
     eval_do_tag_literal( auto_head );
   }
+  eval_do_integer_literal( count );
 }
 
 
@@ -25079,7 +25055,7 @@ function primitive_eval(){
         if( teq( tat( parse_name, 0 ), "." ) ){
           // Restore target from control stack
           eval_do_machine_code( tag_from_control );
-          eval_do_tag_literal( tcut( parse_name, 1 ) );
+          eval_do_tag_literal( operand_X( parse_name ) );
           eval_do_machine_code( tag_run_method );
 
         // not a keyword method call

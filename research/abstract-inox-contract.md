@@ -40,6 +40,57 @@ One language, several materializations. AbstractInox describes observable langua
 
 All test paths above are under [experiments/javascript-inox](../experiments/javascript-inox/). The baseline campaign recorded in #41 was 232 passed, 5 deferred, 0 failed. The evidence is bounded to cases exercised; this table is not a claim of full parity.
 
+### Method invocation invariant — Principal decision, 2026-12-13
+
+The positional input contract at every dynamic method entry is:
+
+    ( arg1 ... argN receiver -- result1 ... resultM )
+
+Arguments are pushed in source order, then the receiver is pushed last,
+at TOS. A receiver can be an immediate value or an object reference.
+Method resolution uses the receiver's class, independent of method arity.
+A method bound with it-method{ consumes that receiver into a dynamically
+scoped it binding; it does not consume any positional argument implicitly.
+Inheritance, late lookup, symbolic method selection and receiver paths
+must preserve the same input sequence. Dispatch metadata is internal and
+must not leak into method arguments. The unknown-name interpret fallback
+passes the name as an argument with the original receiver at TOS.
+
+Postfix arg1 arg2 receiver .method and receiver .method( arg1, arg2 )
+converge at dispatch; the latter evaluates and saves the receiver before
+evaluating arguments. Keyword and block calls follow the same invariant.
+A nested receiver path resolves the target without consuming its arguments
+or binding it twice. This is a calling convention, not a requirement that
+all methods return the receiver, nor a change to the physical Cell layout.
+
+The receiver-last invariant also applies to every qualified primitive or
+verb that denotes an operation on a receiver. A direct class.method
+invocation and dynamic .method invocation share the same stack effect and
+dictionary identity. No compatibility adapter namespace is introduced.
+For example: ( value stack -- ) is stack.push and .push, in all profiles.
+array.push, list.push, queue.push and queue.enqueue follow the same rule.
+The internal implementation functions (such as stack_push(target, cell))
+are not Inox calls; their host-language argument order is independent.
+Ordinary non-method operators retain their own documented stack effects.
+
+Historical receiver-first collection and object operations are defects to
+migrate, not alternative calling conventions. Migration must preserve the
+relative order of non-receiver arguments until their individual contract
+has been reviewed. Indexed mutation uses ( index value receiver -- ) for
+stack.put, array.put, and .set, matching the natural .set(index, value)
+syntax. Both indexed primitives share the same implementation and bounds
+rules: allocated slots may be written, append at the logical length
+grows an extensible receiver, and unallocated sparse gaps are rejected.
+Object access and other remaining inconsistent operations are tracked
+in #34.
+Existing compiled programs using an obsolete stack effect must be rebuilt
+from migrated source. No backward compatibility layer is required.
+
+Evidence and future conformance: scripts/test-method-protocol.js, the
+shared differential runner and [#34](https://github.com/JeanHuguesRobert/Inox/issues/34).
+The invariant applies to all AbstractInox materializations even where
+an experimental profile has not yet implemented a particular call syntax.
+
 ## Materializations and profiles
 
 JavascriptInox uses JS object Cells, arbitrary JS values and functions receiving vm, one logical append-only Cell array, address-index stacks and explicit local frames. JS object lifetimes are delegated to the host, while logical memory is managed by the runner. The historical engine uses packed Cells and native-style allocation; a C++ implementation can use different layout, dispatch, ownership and optimizations. Physical pointer widths, exact stack-depth counts, tag numbers, host objects, garbage collection, instruction counts and resource ceilings are not universal semantic requirements merely because one engine uses them.

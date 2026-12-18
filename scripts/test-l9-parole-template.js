@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const cwd=fileURLToPath(new URL('..',import.meta.url));
 const cases=[
- ["multiple values survive typed invocation", "to p make.parole-template >t { >next >event $event .values array.length out $event $next .settle drop } $t .will drop array[] >xs $xs 7 array.push $xs 9 array.push false _ $xs make.outcome $t .run .value >v 0 $v array.get out 1 $v array.get out. p", "279"],
+ ["multiple values survive typed invocation", "to p make.parole-template >t { >next >event $event .values array.length out $event $next .settle drop } $t .will drop array[] >xs 7 $xs array.push 9 $xs array.push false _ $xs make.outcome $t .run .value >v 0 $v array.get out 1 $v array.get out. p", "279"],
  ["100 sequential invocations return their own result", "to p make.parole-template >t { >next >v $v 1 + $next .resolve drop } $t .may drop 0 >sum from: 1 to: 100 do: { $sum ii $t .call .value + >sum! }; $sum out. p", "5150"],
  ["repeated submissions have independent results", "to p make.parole-template >t { >next >v $v 2 * $next .resolve drop } $t .may drop 7 $t .start >a 9 $t .start >b $a l9 .wait .value out \",\" out $b l9 .wait .value out l9 .join drop. p", "14,18"],
  ["empty template passes through input", "to p make.parole-template >t 7 $t .call .value out 9 $t .call .value out. p", "79"],

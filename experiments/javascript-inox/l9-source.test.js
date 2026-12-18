@@ -60,10 +60,10 @@ const cases=[
  ['empty object class','sample/make{ } class-of out','sample'],
  ['extend preserves aliases','3 :value 2 :sample make.object >a $a >b $a extend-object 8 $b /value object.! $a /value object.@ out','8'],
  ['repeat extend preserves fields','sample/make{ 1 :a 2 :b 3 :c 4 :d } >o $o extend-object $o /d object.@ out','4'],
- ['extend then grow','sample/make{ 1 :a 2 :b 3 :c 4 :d } >o $o stack.length out $o 9 :extra stack.push $o /extra object.@ out $o /a object.@ out','491'],
- ['alias observes grown object','sample/make{ 1 :a 2 :b 3 :c 4 :d } >o $o >alias $o 9 :extra stack.push 8 $alias /extra object.! $o /extra object.@ out $o /a object.@ out','81'],
- ['grow empty object','0 :sample make.extensible-object >o $o 7 :value stack.push $o 9 :extra stack.push $o stack.length out $o /extra object.@ out','29'],
- ['modify grown object','0 :sample make.extensible-object >o $o 7 :value stack.push $o 9 :extra stack.push 8 $o /extra object.! $o /extra object.@ out','8'],
+ ['extend then grow','sample/make{ 1 :a 2 :b 3 :c 4 :d } >o $o stack.length out 9 :extra $o stack.push $o /extra object.@ out $o /a object.@ out','491'],
+ ['alias observes grown object','sample/make{ 1 :a 2 :b 3 :c 4 :d } >o $o >alias 9 :extra $o stack.push 8 $alias /extra object.! $o /extra object.@ out $o /a object.@ out','81'],
+ ['grow empty object','0 :sample make.extensible-object >o 7 :value $o stack.push 9 :extra $o stack.push $o stack.length out $o /extra object.@ out','29'],
+ ['modify grown object','0 :sample make.extensible-object >o 7 :value $o stack.push 9 :extra $o stack.push 8 $o /extra object.! $o /extra object.@ out','8'],
  ['control data save','4 >control 7 control> out out','47'],
  ['with-length preserves fields','with 1 2 with-length out drop drop drop','3'],
  ['attach','7 { 2 + } attach run out','9'],
@@ -245,4 +245,17 @@ test('class dispatch preserves control depth and repeats without host recursion'
  vm.evaluate(source);
  assert.equal(out[0],out[2]);assert.equal(out[1],200);
  assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);
+});
+
+test('single method identity preserves redefinition',()=>{
+ const source='to integer.combine drop. to p 3 7 integer.combine out 3 7 .combine out /integer /combine { drop drop 42 } define-method 3 7 .combine out 3 7 integer.combine out 3 7 /integer.combine as-verb run out. p';
+ assert.equal(historical(source),'3342342');
+ for(const reader of [false,true]){
+  const vm=fresh(reader),out=[];
+  vm.primitive('out',v=>out.push(String(v.pop().value)));
+  vm.evaluate(sharedSource+'to l9-end .');
+  vm.evaluate(source);
+  assert.equal(out.join(''),'3342342');
+  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+ }
 });

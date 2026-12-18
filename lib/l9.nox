@@ -432,7 +432,7 @@ to l9-host-step
 ~~ One canonical registry release operation shared by both normal completion
 ~~ and fail-early task delivery. Stable task IDs remain; entries become void.
 to l9-unregister-task  >task-id
-  l9-task-registry $task-id 1 - _ array.put
+  $task-id 1 - _ l9-task-registry array.put
 
 ~~ Full-L9 public task lookup shadows the VM's raw slot-reader primitive.
 ~~ actor is a typed, owning reference; stack index 6 is payload slot #7.
@@ -538,7 +538,7 @@ to l9-task-body
   if: ( $count 0 = ) then: { _ } else: {
     if: ( $count 1 > ) then: {
       array[] >values
-      while: { data-depth 0 > } do: { $values swap array.push };
+      while: { data-depth 0 > } do: { $values array.push };
       $values
     };
   };
@@ -624,13 +624,13 @@ to l9-complete-current
     0 >idx
     while: { $idx $descendants array.length < } do: {
       $idx $descendants array.get >descendant
-      $parent-task subtasks/ object.@ $descendant array.push
+      $descendant $parent-task subtasks/ object.@ array.push
       $parent-task .id $descendant parent-id/ object.!
       if: ( $descendant done?/ object.@ not ) then: {
         $parent-task pending-children/ object.@ 1 + $parent-task pending-children/ object.!
       };
       if: ( $descendant a-fork?/ object.@ ) then: {
-        $parent-task forks/ object.@ $descendant array.push
+        $descendant $parent-task forks/ object.@ array.push
       };
       $idx 1 + >idx!
     };
@@ -638,7 +638,7 @@ to l9-complete-current
     array[] $finished forks/ object.!
     array[] $finished failed-children/ object.!
     if: ( $finished failed?/ object.@ ) then: {
-      $parent-task failed-children/ object.@ $finished array.push
+      $finished $parent-task failed-children/ object.@ array.push
     };
     $parent-task pending-children/ object.@ 1 - $parent-task pending-children/ object.!
     if: ( $parent-task joining?/ object.@ ) then: {
@@ -714,7 +714,7 @@ to l9-uncaught-error
 to outcome-copy-values
   >source array[] >copy 0 >idx
   while: { $idx $source array.length < } do: {
-    $copy $idx $source array.get array.push
+    $idx $source array.get $copy array.push
     $idx ++ >idx!
   };
   $copy
@@ -726,7 +726,7 @@ to l9-withdraw
   0 >idx
   while: { $idx $count < } do: {
     $fifo queue.pull >entry
-    if: ( $entry $target same? ) then: { } else: { $fifo $entry queue.enqueue };
+    if: ( $entry $target same? ) then: { } else: { $entry $fifo queue.enqueue };
     $idx ++ >idx!
   };
 
@@ -820,13 +820,13 @@ to initialize-l9
     }
     observe/it-method{ >handler
       if: ( @resolved? or @rejected? ) then: { it $handler .schedule } else: {
-        @handlers $handler stack.push
+        $handler @handlers stack.push
       };
     }
     unobserve/it-method{ >target
       list[] >remaining
       @handlers .each{ >handler
-        if: ( $handler $target same? ) then: { } else: { $remaining $handler stack.push };
+        if: ( $handler $target same? ) then: { } else: { $handler $remaining stack.push };
       }
       $remaining @handlers!
     }
@@ -900,7 +900,7 @@ to initialize-l9
     wait-outcome/it-method{
       if: it .settled? then: { @outcome } else: {
         l9 .id false make.task-wait/ as-verb run >token
-        @outcome-waiters $token queue.enqueue
+        $token @outcome-waiters queue.enqueue
         try: { $token l9 .wait-on } finally: { @outcome-waiters $token l9-withdraw/ as-verb run };
       };
     }
@@ -934,7 +934,7 @@ to initialize-l9
     }
     resolve/it-method{ >value
       array[] >values
-      $values $value array.push
+      $value $values array.push
       false _ $values make.outcome/ as-verb run it .settle
     }
     complete/it-method{ false _ array[] make.outcome/ as-verb run it .settle }
@@ -947,13 +947,13 @@ to initialize-l9
         @outcome it $observer .deliver
       } else: {
         if: ( @multiple? @observers queue.length 0 = or ) then: {
-          @observers $observer queue.enqueue
+          $observer @observers queue.enqueue
         } else: {
           ~~ The first Boxon observer receives a registration event, not settlement.
           it $observer make.boxon-registration/ as-verb run >registration
           true $registration array[] make.outcome/ as-verb run >event
           @observers queue.pull >first
-          @observers $first queue.enqueue
+          $first @observers queue.enqueue
           $event it $first .deliver
         };
       };
@@ -963,7 +963,7 @@ to initialize-l9
     observe/it-method{ >callback
       $callback _ true make.boxon-observer/ as-verb run >observer
       if: it .settled? then: { @outcome it $observer .deliver } else: {
-        @internal-observers $observer queue.enqueue
+        $observer @internal-observers queue.enqueue
       };
       it
     }
@@ -1001,7 +1001,7 @@ to initialize-l9
   boxon-collection/class{
     maker{ >class >race? >count
       array[] >items 0 >idx
-      while: { $idx $count < } do: { $items _ array.push $idx ++ >idx! };
+      while: { $idx $count < } do: { _ $items array.push $idx ++ >idx! };
       $class make{
         make.boxon/ as-verb run :output
         $items :items
@@ -1013,7 +1013,7 @@ to initialize-l9
     record/it-method{ >idx >source
       if: @output .settled? not then: {
         if: @race? then: { $source @output .resolve drop } else: {
-          @items $idx $source array.put
+          $idx $source @items array.put
           @remaining -- @remaining!
           if: ( @remaining 0 = ) then: {
             @items >results array[] @items!
@@ -1047,7 +1047,7 @@ to initialize-l9
         $event .value >boxes
         array[] >outcomes 0 >idx
         while: { $idx $boxes array.length < } do: {
-          $outcomes $idx $boxes array.get .outcome array.push
+          $idx $boxes array.get .outcome $outcomes array.push
           $idx ++ >idx!
         };
         if: ( @mode /and = ) then: {
@@ -1126,7 +1126,7 @@ to initialize-l9
     }
     snapshot-with/it-method{ >path
       array[] >branches
-      @branches .each{ >branch $branches $path $branch .snapshot-with array.push }
+      @branches .each{ >branch $path $branch .snapshot-with $branches array.push }
       $branches make.parole-fork-group/ as-verb run
     }
     ~~ The native path starts every branch in its own Task, then joins the
@@ -1135,7 +1135,7 @@ to initialize-l9
       array[] >runs array[] >outcomes 0 >idx
       while: { $idx @branches array.length < } do: {
         $event $idx @branches array.get .start-event >child
-        $runs $child array.push
+        $child $runs array.push
         $idx ++ >idx!
       };
       0 >idx!
@@ -1144,7 +1144,7 @@ to initialize-l9
           if: l9 .canceled? then: { $reason raise };
           true $reason array[] make.outcome/ as-verb run
         }; >result
-        $outcomes $result array.push
+        $result $outcomes array.push
         $idx ++ >idx!
       };
       $outcomes parole-input/ as-verb run
@@ -1154,22 +1154,22 @@ to initialize-l9
   parole-template/class{
     maker{ >class $class make{ array[] :steps } }
     append/it-method{ >success-only? >callback
-      @steps $callback $success-only? false make.parole-step-spec/ as-verb run array.push
+      $callback $success-only? false make.parole-step-spec/ as-verb run @steps array.push
       it
     }
     will/it-method{ >callback $callback false it .append }
     may/it-method{ >callback $callback true it .append }
-    map/it-method{ >callback @steps $callback true true make.parole-step-spec/ as-verb run array.push it }
-    handle/it-method{ >callback @steps $callback false true make.parole-step-spec/ as-verb run array.push it }
+    map/it-method{ >callback $callback true true make.parole-step-spec/ as-verb run @steps array.push it }
+    handle/it-method{ >callback $callback false true make.parole-step-spec/ as-verb run @steps array.push it }
     snapshot/it-method{ array[] it .snapshot-with }
     snapshot-with/it-method{ >path
       it >self
       $path .each{ >ancestor if: ( $ancestor $self same? ) then: { /cyclic-parole-template raise }; }
-      $path $self array.push
+      $self $path array.push
       try: {
         make.parole-template/ as-verb run >copy
         array[] >steps
-        @steps .each{ >step $steps $path $step .snapshot-with array.push }
+        @steps .each{ >step $path $step .snapshot-with $steps array.push }
         $steps $copy steps/ object.!
         $copy
       } finally: { $path array.pop drop };
@@ -1189,7 +1189,7 @@ to initialize-l9
     }
     start/it-method{ >value $value parole-input/ as-verb run it .start-event }
     fork-join/it-method{ >branches
-      @steps $branches make.parole-fork-group/ as-verb run array.push it
+      $branches make.parole-fork-group/ as-verb run @steps array.push it
     }
     pipe/it-method{ it make.parole-pipe/ as-verb run }
     instantiate/it-method{
@@ -1273,7 +1273,7 @@ to initialize-l9
       if: it .try-acquire then: { it } else: {
         l9 .id false make.task-wait/ as-verb run >token
         false >delivered?
-        @waiters $token queue.enqueue
+        $token @waiters queue.enqueue
         try: {
           $token l9 .wait-on drop
           if: @closed? then: { /closed raise };
@@ -1396,7 +1396,7 @@ to initialize-l9
       $entry
     }
     offer/it-method{ >entry
-      if: it .available? then: { @tail $entry queue.enqueue } else: {
+      if: it .available? then: { $entry @tail queue.enqueue } else: {
         $entry @head!
         if: @readiness something? then: { $entry .value @readiness .resolve };
       };
@@ -1439,13 +1439,13 @@ to initialize-l9
     }
     try-exchange/it-method{ >which >value
       array[] >attempt
-      if: @closed? then: { $attempt false array.push } else: {
+      if: @closed? then: { false $attempt array.push } else: {
         1 $which - it .side .take >peer
         if: $peer something? then: {
           ~~ Capture and remove the offer before delivering a synchronous callback.
-          $attempt true array.push $attempt $peer .value array.push
+          true $attempt array.push $peer .value $attempt array.push
           $value $peer .token .resolve
-        } else: { $attempt false array.push };
+        } else: { false $attempt array.push };
       };
       $attempt
     }
@@ -1575,7 +1575,7 @@ to initialize-l9
         if: $waiting something? then: {
           $value $waiting .resolve
         } else: {
-          @messages $value queue.enqueue
+          $value @messages queue.enqueue
           if: it .full? then: { _ @output-ready! };
           if: @input-ready something? then: { _ @input-ready .resolve };
         };
@@ -1585,12 +1585,12 @@ to initialize-l9
     signal/it-method{ >value $value it .try-put }
     try-get/it-method{
       array[] >attempt
-      if: it .empty? then: { $attempt false array.push } else: {
+      if: it .empty? then: { false $attempt array.push } else: {
         @messages queue.pull >value
-        $attempt true array.push $attempt $value array.push
+        true $attempt array.push $value $attempt array.push
         true @putters l9-take-pending/ as-verb run >waiting
         if: $waiting something? then: {
-          @messages $waiting .value queue.enqueue
+          $waiting .value @messages queue.enqueue
           $waiting .value $waiting .token .resolve
         } else: {
           if: it .empty? then: { _ @input-ready! };
@@ -1606,7 +1606,7 @@ to initialize-l9
       if: ( $value it .try-put ) then: { $value } else: {
         l9 .id false make.task-wait/ as-verb run >token
         $value $token make.rendezvous-offer/ as-verb run >offer
-        @putters $offer queue.enqueue
+        $offer @putters queue.enqueue
         try: { $token l9 .wait-on } finally: { @putters $offer l9-withdraw/ as-verb run };
       };
     }
@@ -1615,7 +1615,7 @@ to initialize-l9
       it .try-get >attempt
       if: ( 0 $attempt array.get ) then: { 1 $attempt array.get } else: {
         l9 .id false make.task-wait/ as-verb run >token
-        @getters $token queue.enqueue
+        $token @getters queue.enqueue
         try: { $token l9 .wait-on } finally: { @getters $token l9-withdraw/ as-verb run };
       };
     }
@@ -1661,7 +1661,7 @@ to initialize-l9
       while: { $idx $count < } do: {
         $idx ++ >idx!
         @subscribers queue.pull >sub
-        if: $sub .live? then: { @subscribers $sub queue.enqueue };
+        if: $sub .live? then: { $sub @subscribers queue.enqueue };
       };
     }
     subscriber-count/it-method{ it .prune @subscribers queue.length }
@@ -1681,7 +1681,7 @@ to initialize-l9
         };
       } $callback $mailbox 2 partial l9 l9-start-task >child
       $mailbox $child .id make.pubsub-subscription/ as-verb run >sub
-      @subscribers $sub queue.enqueue
+      $sub @subscribers queue.enqueue
       { .detach } it $sub 2 partial $child .defer
       $child
     }
@@ -1698,7 +1698,7 @@ to initialize-l9
         $idx ++ >idx!
         @subscribers queue.pull >sub
         if: $sub .mailbox .full? then: { true >full?! };
-        @subscribers $sub queue.enqueue
+        $sub @subscribers queue.enqueue
       };
       if: $full? then: { /pubsub-full raise };
       $event @latest!
@@ -1707,7 +1707,7 @@ to initialize-l9
         $idx ++ >idx!
         @subscribers queue.pull >sub
         $event $sub .mailbox .try-put drop
-        @subscribers $sub queue.enqueue
+        $sub @subscribers queue.enqueue
       };
       it
     }
@@ -1820,16 +1820,16 @@ to initialize-l9
       } >it
       ~~ Task ids are monotonic (1-based), registry indices are 0-based.
       ~~ Register before publishing a root or attaching child actor handles.
-      l9-task-registry it array.push
+      it l9-task-registry array.push
       if: $parent something? then: {
         $parent id/ object.@ it parent-id/ object.!
         ~~ 2026-11-23 - GPT-6 under Jean Hugues Noel Robert.
         ~~ Resolve the parent object attribute explicitly; the dotted
         ~~ @parent.subtasks.push chain did not resolve a valid array receiver.
-        $parent subtasks/ object.@ it array.push
+        it $parent subtasks/ object.@ array.push
         $parent pending-children/ object.@ 1 + $parent pending-children/ object.!
         if: $fork? then: {
-          $parent forks/ object.@ it array.push
+          it $parent forks/ object.@ array.push
         };
       } else: {
         it l9-root!
@@ -1920,7 +1920,7 @@ to initialize-l9
     defer/it-method{ >code
       return-if( @done? )
       if: @finalizing? then: { return-unless( @defer-phase? ) };
-      @deferred-task-hooks $code array.push
+      $code @deferred-task-hooks array.push
     }
     failure/it-method{ >code
       return-if( @done? or @finalizing? )
@@ -1971,7 +1971,7 @@ to initialize-l9
       return-if( @paused? @pending-error? not and )
       return-if( @queued? )
       true @queued?!
-      l9-ready-queue it queue.enqueue
+      it l9-ready-queue queue.enqueue
     }
     pause/it-method{ true @paused?! }
     resume/it-method{ false @paused?! it .schedule }
@@ -2013,7 +2013,7 @@ to initialize-l9
       } else: {
         it .id false make.task-wait/ as-verb run >token
         $source completion-waiters/ object.@ >waiters
-        $waiters $token queue.enqueue
+        $token $waiters queue.enqueue
         try: { $token it .wait-on } finally: { $waiters $token l9-withdraw/ as-verb run };
       };
     }
@@ -2080,13 +2080,13 @@ to initialize-l9
       ~~ 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
       ~~ The newborn actor carries a non-owning task ID in payload #7
       ~~ (stack index 6). A strong reference would create a task/actor cycle.
-      it .id :l9-task 6 @actor stack.put
+      6 it .id :l9-task @actor stack.put
       it
     }
     spawn/it-method{ >ip
       it false true make.task/ as-verb run it!
       make.actor( $ip ) @actor!
-      it .id :l9-task 6 @actor stack.put
+      6 it .id :l9-task @actor stack.put
       it
     }
     ~~ 2026-11-24: GPT-6 under Jean Hugues Robert. Event-driven join.
@@ -2153,7 +2153,7 @@ to l9-host-deliver
     l9-host-waits queue.pull >entry
     if: ( 0 $entry array.get $id = ) then: {
       $value $failed? 1 $entry array.get .settle drop
-    } else: { l9-host-waits $entry queue.enqueue };
+    } else: { $entry l9-host-waits queue.enqueue };
     $idx ++ >idx!
   };
 
@@ -2173,8 +2173,8 @@ to l9-host-wait
   if: ( $id l9-host-claim-hook run not ) then: { /host-event-unavailable raise };
   l9 .id false make.task-wait >token
   array[] >entry
-  $entry $id array.push $entry $token array.push
-  l9-host-waits $entry queue.enqueue
+  $id $entry array.push $token $entry array.push
+  $entry l9-host-waits queue.enqueue
   try: { $token l9 .wait-on } finally: {
     l9-host-waits $entry l9-withdraw
     $id l9-host-cancel-hook run drop
@@ -2218,7 +2218,7 @@ to start-generator
 ~~ Capture the actual native result vector in declaration order, without
 ~~ converting a returned Outcome into an ordinary nested value.
 to parole-input
-  >value array[] >values $values $value array.push
+  >value array[] >values $value $values array.push
   false _ $values make.outcome
 
 to parole-result
@@ -2229,8 +2229,8 @@ to parole-result
   } else: {
     array[] >values
     0 >idx
-    while: { $idx $count < } do: { $values _ array.push $idx ++ >idx! };
-    while: { $idx 0 > } do: { $idx -- >idx! >value $values $idx $value array.put };
+    while: { $idx $count < } do: { _ $values array.push $idx ++ >idx! };
+    while: { $idx 0 > } do: { $idx -- >idx! >value $idx $value $values array.put };
     false _ $values make.outcome
   };
 
@@ -2333,7 +2333,7 @@ to combinator-source
         if: ( $idx $seen array.get $source same? ) then: { /cyclic-combinator-input raise };
         $idx ++ >idx!
       };
-      $seen $source array.push
+      $source $seen array.push
       $source .evaluate >source!
     };
     if: ( $source class-of /outcome = ) then: {
@@ -2348,7 +2348,7 @@ to combinator-aggregate
   >mode >inputs
   array[] >boxes 0 >idx
   while: { $idx $inputs array.length < } do: {
-    $boxes $idx $inputs array.get combinator-source array.push
+    $idx $inputs array.get combinator-source $boxes array.push
     $idx ++ >idx!
   };
   $boxes boxon-all >joined

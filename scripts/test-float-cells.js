@@ -9,7 +9,7 @@ const cases=[
  ['conversion of existing float is idempotent','to p "-1.5" as-float as-float float.as-text out. p','-1.5'],
  ['arithmetic preserves both operands','to p "1.5" as-float "2.25" as-float float.add float.as-text out. p','3.75'],
  ['copy and relocation preserve live float payloads','to p "1.5" as-float >x "2.25" as-float 2000 reserve-data-stack 2000 reserve-control-stack float.as-text out "," out $x float.as-text out. p','2.25,1.5'],
- ['array stores real float bits','to p array[] >xs $xs "1.5" as-float array.push $xs "-2.25" as-float array.push 0 $xs array.get float.as-text out "," out 1 $xs array.get float.as-text out. p','1.5,-2.25'],
+ ['array stores real float bits','to p array[] >xs "1.5" as-float $xs array.push "-2.25" as-float $xs array.push 0 $xs array.get float.as-text out "," out 1 $xs array.get float.as-text out. p','1.5,-2.25'],
  ['conversions and arithmetic leave no data cells','to p data-depth >before "1.5" as-float "2.25" as-float float.add float.as-text drop data-depth $before - out. p','0'],
  ['generic output decodes float','to p "1.5" as-float out. p','1.5'],
  ['binary32 decimal precision','"0.1" as-float float.as-text out','0.10000000149011612'],
