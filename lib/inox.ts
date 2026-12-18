@@ -18760,7 +18760,8 @@ function run(){
               CSP = fast_csp;
               TOS = fast_tos;
             #endif
-            all_primitives[ w64 >> 32 ]();
+            // Packed info contains the type as well as the primitive tag.
+            get_primitive( unpack_name( w64 >> 32 ) )();
             #ifdef RUN_FAST_FAST
               fast_ip  = IP;
               fast_csp = CSP;

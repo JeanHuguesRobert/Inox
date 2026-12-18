@@ -42,6 +42,10 @@ try {
   }
   const cliCases=[
     [['-e','1 2 + out'],'',0,'3'],
+    [['-e','true fast! drop 42 out'],'',0,'42'],
+    [['-e','true fast! drop to p 1 2 + out. p'],'',0,'3'],
+    [['-e','to p 0 while: { dup 10 < } do: { 1 + }; out. true fast! drop p'],'',0,'10'],
+    [['-e','to p 42 out. true fast! drop p false fast! drop p'],'',0,'4242'],
     [['-e','to p "42" text.as-integer out data-depth out. p'],'',0,'420'],
     [['-e','to p "42" text.integer? if: { "yes" out }; data-depth out. p'],'',0,'yes0'],
     [['-e','to p data-depth out "|" out 1 0 > data-depth out "|" out drop data-depth out. p'],'',0,'0|1|0'],
