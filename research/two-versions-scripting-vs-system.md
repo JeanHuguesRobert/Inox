@@ -106,6 +106,10 @@ This document is the primary codification of the user's idea.
 ### Backlinks
 
 *These documents link to this file:*
+- [Coding-agent privileged execution and dynamic browser extension architecture retrospective](https://github.com/JeanHuguesRobert/cogentia/blob/main/research/integration/coding_super_and_navigation_extension_architecture_review_2026-11-06.md)
+- [AbstractInox — observable semantic contract](abstract-inox-contract.md)
+- [Histoire du développement d'Inox et de L9 (2021–2026)](histoire-du-developpement-inox-l9.md)
+- [Inox Micro C++ Runtime and Images — Implementation Contract](inox-cpp-micro-runtime-and-images.md)
 - [Inox: Two Versions — Scripting (Obvious for Agents) vs System Programming (l9 + COP)](../docs/two-versions-scripting-vs-system.md)
 - [Research Index — Inox](index.md)
 <!-- END_AUTO: backlinks -->
