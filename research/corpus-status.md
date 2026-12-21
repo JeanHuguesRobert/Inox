@@ -3,9 +3,9 @@ title: "Corpus Status — Inox"
 description: "Current state of the Inox knowledge corpus — what is proved, what is open, what remains possible"
 layout: default
 nav_order: 2
-last_modified_at: 2026-10-27
+last_modified_at: 2026-12-21
 canonical_url: https://github.com/JeanHuguesRobert/Inox/blob/master/research/corpus-status.md
-last_stamped_at: 2026-10-27
+last_stamped_at: 2026-12-21
 license: CC BY-SA 4.0
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: 2026-05-27
@@ -34,7 +34,7 @@ creator: Jean Hugues Noël Robert, baron Mariani (généré automatiquement par 
 | inseme | yes | main | research | public | full |
 | survey | yes | main | all | public | full |
 | Inox | yes | master | all | public | full |
-| registre-mariani | yes | main | all | private | stub |
+| registre-mariani | — | — | — | private | stub |
 | ubikia | yes | main | all | public | full |
 | operium | yes | main | all | public | full |
 | serra | yes | main | all | public | full |
@@ -75,98 +75,102 @@ graph LR
   r_github[".github"]
   r_acorsica_org["acorsica.org"]
   r_structenv["StructEnv"]
-  r_cogentia -->|150| r_barons_mariani
-  r_barons_mariani -->|115| r_cogentia
-  r_jeanhuguesrobert -->|96| r_barons_mariani
-  r_inseme -->|67| r_cogentia
-  r_fractavolta -->|54| r_cogentia
-  r_barons_mariani -->|42| r_jeanhuguesrobert
-  r_cogentia -->|42| r_inseme
-  r_jeanhuguesrobert -->|39| r_cogentia
+  r_cogentia -->|195| r_barons_mariani
+  r_barons_mariani -->|190| r_cogentia
+  r_jeanhuguesrobert -->|118| r_barons_mariani
+  r_inseme -->|61| r_cogentia
+  r_fractavolta -->|59| r_cogentia
+  r_cogentia -->|52| r_inseme
+  r_barons_mariani -->|49| r_jeanhuguesrobert
+  r_jeanhuguesrobert -->|44| r_cogentia
   r_fractavolta -->|37| r_marenostrum
-  r_barons_mariani -->|24| r_marenostrum
+  r_operium -->|30| r_cogentia
+  r_barons_mariani -->|28| r_fractavolta
+  r_barons_mariani -->|26| r_marenostrum
+  r_barons_mariani -->|26| r_privai
+  r_fractavolta -->|24| r_barons_mariani
+  r_barons_mariani -->|23| r_inseme
+  r_marenostrum -->|23| r_cogentia
   r_fractavolta -->|22| r_inseme
-  r_fractavolta -->|21| r_barons_mariani
-  r_barons_mariani -->|20| r_fractavolta
-  r_inseme -->|20| r_barons_mariani
-  r_cogentia -->|19| r_marenostrum
-  r_inox -->|19| r_cogentia
-  r_marenostrum -->|19| r_cogentia
-  r_barons_mariani -->|18| r_inseme
-  r_operium -->|18| r_cogentia
+  r_inox -->|22| r_cogentia
+  r_inseme -->|22| r_barons_mariani
+  r_cogentia -->|21| r_marenostrum
+  r_cogentia -->|20| r_fractavolta
+  r_ubikia -->|18| r_cogentia
   r_jeanhuguesrobert -->|16| r_marenostrum
+  r_privai -->|16| r_barons_mariani
+  r_marenostrum -->|14| r_barons_mariani
+  r_cogentia -->|13| r_operium
+  r_inseme -->|13| r_inox
+  r_kudos -->|13| r_barons_mariani
+  r_cogentia -->|12| r_inox
+  r_cogentia -->|12| r_jeanhuguesrobert
+  r_inox -->|12| r_fractavolta
   r_inseme -->|12| r_fractavolta
-  r_inseme -->|12| r_inox
   r_marenostrum -->|12| r_fractavolta
-  r_cogentia -->|11| r_jeanhuguesrobert
+  r_cogentia -->|11| r_privai
   r_inox -->|11| r_barons_mariani
-  r_marenostrum -->|11| r_barons_mariani
-  r_cogentia -->|10| r_fractavolta
   r_inox -->|10| r_inseme
-  r_inox -->|10| r_fractavolta
+  r_ubikia -->|10| r_barons_mariani
+  r_barons_mariani -->|9| r_inox
+  r_barons_mariani -->|9| r_operium
   r_jeanhuguesrobert -->|9| r_fractavolta
   r_barons_mariani -->|8| r_ubikia
-  r_fractavolta -->|8| r_inox
   r_inox -->|8| r_marenostrum
-  r_barons_mariani -->|7| r_inox
-  r_inseme -->|7| r_jeanhuguesrobert
+  r_operium -->|8| r_barons_mariani
   r_jeanhuguesrobert -->|7| r_inseme
-  r_cogentia -->|6| r_operium
   r_inseme -->|6| r_kudos
   r_jeanhuguesrobert -->|6| r_inox
-  r_ubikia -->|6| r_cogentia
-  r_ubikia -->|6| r_barons_mariani
-  r_cogentia -->|5| r_privai
-  r_inseme -->|5| r_operium
-  r_barons_mariani -->|4| r_operium
-  r_cogentia -->|4| r_inox
-  r_fractavolta -->|4| r_jeanhuguesrobert
+  r_fractavolta -->|5| r_inox
+  r_institut_mariani -->|5| r_barons_mariani
+  r_privai -->|5| r_cogentia
+  r_barons_mariani -->|4| r_kudos
+  r_inseme -->|4| r_jeanhuguesrobert
   r_marianivillage -->|4| r_fractavolta
+  r_operium -->|4| r_inseme
   r_operium -->|4| r_marenostrum
   r_ubikia -->|4| r_jeanhuguesrobert
   r_github -->|3| r_gouvernance
+  r_barons_mariani -->|3| r_survey
+  r_fractavolta -->|3| r_jeanhuguesrobert
+  r_gouvernance -->|3| r_inseme
   r_jeanhuguesrobert -->|3| r_ubikia
-  r_kudos -->|3| r_barons_mariani
-  r_operium -->|3| r_barons_mariani
-  r_operium -->|3| r_inseme
-  r_ubikia -->|3| r_suicide_corse
-  r_ubikia -->|3| r_operium
-  r_barons_mariani -->|2| r_privai
-  r_gouvernance -->|2| r_inseme
   r_gouvernance -->|2| r_barons_mariani
   r_gouvernance -->|2| r_fractavolta
   r_inox -->|2| r_jeanhuguesrobert
   r_inseme -->|2| r_marenostrum
-  r_institut_mariani -->|2| r_barons_mariani
   r_institut_mariani -->|2| r_fractavolta
-  r_marenostrum -->|2| r_jeanhuguesrobert
-  r_marenostrum -->|2| r_inseme
   r_marenostrum -->|2| r_inox
+  r_marenostrum -->|2| r_inseme
+  r_marenostrum -->|2| r_jeanhuguesrobert
+  r_privai -->|2| r_marenostrum
   r_github -->|1| r_institut_mariani
   r_barons_mariani -->|1| r_institut_mariani
   r_cogentia -->|1| r_kudos
-  r_gouvernance -->|1| r_jeanhuguesrobert
+  r_cogentia -->|1| r_ubikia
   r_gouvernance -->|1| r_cogentia
-  r_gouvernance -->|1| r_marenostrum
   r_gouvernance -->|1| r_inox
+  r_gouvernance -->|1| r_jeanhuguesrobert
   r_gouvernance -->|1| r_kudos
+  r_gouvernance -->|1| r_marenostrum
   r_gouvernance -->|1| r_marianivillage
-  r_inseme -->|1| r_privai
   r_inseme -->|1| r_ubikia
-  r_institut_mariani -->|1| r_privai
-  r_institut_mariani -->|1| r_kudos
-  r_institut_mariani -->|1| r_marianivillage
-  r_institut_mariani -->|1| r_inseme
   r_institut_mariani -->|1| r_cogentia
-  r_institut_mariani -->|1| r_marenostrum
   r_institut_mariani -->|1| r_inox
+  r_institut_mariani -->|1| r_inseme
+  r_institut_mariani -->|1| r_kudos
+  r_institut_mariani -->|1| r_marenostrum
+  r_institut_mariani -->|1| r_marianivillage
+  r_institut_mariani -->|1| r_privai
   r_jeanhuguesrobert -->|1| r_operium
+  r_jeanhuguesrobert -->|1| r_privai
+  r_kudos -->|1| r_cogentia
   r_kudos -->|1| r_institut_mariani
   r_marianivillage -->|1| r_institut_mariani
-  r_operium -->|1| r_ubikia
-  r_operium -->|1| r_suicide_corse
-  r_privai -->|1| r_barons_mariani
+  r_operium -->|1| r_fractavolta
+  r_privai -->|1| r_inseme
   r_privai -->|1| r_institut_mariani
+  r_privai -->|1| r_jeanhuguesrobert
   r_suicide_corse -->|1| r_operium
 ```
 <!-- END_AUTO: graph -->
