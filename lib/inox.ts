@@ -6241,9 +6241,9 @@ function upgrade_symbols(){
   cells_free( all_symbol_cells, all_symbol_cells_capacity );
   // C++ version needs to free the other arrays too
   /*c{
-    delete all_symbol_texts;
-    delete all_primitives;
-    delete all_definitions;
+    delete[] all_symbol_texts; // allocated with new[]
+    free( all_primitives );    // allocated with calloc
+    free( all_definitions );   // allocated with calloc
   }*/
 
   // Now we can replace the global arrays with the new stacks
@@ -6336,7 +6336,7 @@ function register_symbol( name : TxtC ) : Index {
       /**/ all_symbol_texts[ ii ] = "";
       //c/ all_symbol_texts[ ii ] = no_text;
     }
-    //c/ delete all_symbol_texts;
+    //c/ delete[] all_symbol_texts;
     all_symbol_texts = new_texts;
 
     // Space for the potential primitives or definitions is allocated later
