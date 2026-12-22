@@ -7816,7 +7816,7 @@ function definition_length( def : Cell ) : Index {
 
 
 function set_definition_length( def : Cell, length : Count ){
-// Hack used only by the global primitive to turn a constant into variable
+// Change the actual code length without changing its flags
   // The header with length & flags is right before the code
   const header = def - ONE;
   de&&mand_integer( header );
@@ -8036,7 +8036,7 @@ const block_verb_flag     = 0x1000000; // True for blocks, false for verbs
 const inline_verb_flag    = 0x0800000; // When compiling inline definition
 const primitive_verb_flag = 0x0400000; // True for primitives
 const dynamic_verb_flag   = 0x0200000; // True for dynamic anonymous verbs
-const misc2_verb_flag     = 0x0100000; // For future use
+const no_inline_verb_flag = 0x0100000; // Mutable getter: call, never copy its literal
 
 
 // A block has a header cell with packed flags and length
@@ -8045,7 +8045,7 @@ const tag_block_header = tag( "block-header" );
 
 function set_verb_flag( id : InoxWord, flag : Value ){
   const header = definition_of( id ) - ONE;
-  set_value( header, ( value_of( header ) & verb_length_mask ) | flag );
+  set_value( header, value_of( header ) | flag );
 }
 
 
@@ -14831,6 +14831,9 @@ function verb_flags_dump( flags : i32 ) : Text {
   if( ( flags & primitive_verb_flag ) == primitive_verb_flag ){
     auto_ += " primitive";
   }
+  if( ( flags & no_inline_verb_flag ) == no_inline_verb_flag ){
+    auto_ += " no-inline";
+  }
   return auto_;
 }
 
@@ -15052,13 +15055,10 @@ function primitive_make_constant(){
   de&&mand_neq( name_id, 0 );
   drop();
 
-  // Allocate space for verb header, value and return instruction
-  // Allocate one more cell for the case where it is global variable
-  // because small verbs are inlined (when length <= 2), see hack below.
-  // ToDo: there could be a "prevent inlining" flag in the verb header
-  const header = allocate_cells( 1 + 1 + 1 + 1 );
+  // Allocate exactly the header, literal and return instruction.
+  const header = allocate_cells( 1 + 1 + 1 );
 
-  // flags and length, length may be patched into 3 by make.variable()
+  // flags and actual code length
   set( header, type_integer, name_id, 1 + 1 );
 
   // Skip that header
@@ -15184,10 +15184,11 @@ function  primitive_make_global(){
   drop();
   const name_id = pop_tag();
 
-  // Patch the length to avoid inlining of short verbs, a big hack!
+  // The getter contains mutable storage. Its length stays truthful;
+  // the compiler must call it rather than freeze its current value.
   const getter_def = definition_of( name_id );
   de&&mand_eq( definition_length( getter_def ), 2 );
-  set_definition_length( getter_def, 3 );  // ToDo: harmfull big hack?
+  set_verb_flag( name_id, no_inline_verb_flag );
 
   // Create a setter verb to write the global variable, xxx!
   const auto_verb_name   = tag_as_text( name_id );
@@ -15198,7 +15199,7 @@ function  primitive_make_global(){
   let setter_header = allocate_cells( 1 + 3 );
 
   // flags and length need an extra word, so does the ending "return"
-  set( setter_header, type_integer, setter_name_id, 1 + 1 + 1 + 1 );
+  set( setter_header, type_integer, setter_name_id, 3 );
 
   // Skip that header
   const setter_def = setter_header + 1 * ONE;
@@ -23518,14 +23519,13 @@ function add_machine_code( code : Tag ){
 // #2026: Old code was:
 //   }else{
     // Either inline the associated definition or add a code to reference it
-    if( def_len <= 1 || is_inline_verb( code ) ){
+    if( ! test_verb_flag( code, no_inline_verb_flag )
+    && ( def_len <= 1 || is_inline_verb( code ) ) ){
 
 // #2026: Old code was:
 //     // Add a code to reference the definition
 //     set( the_tmp_cell, type_verb, code, def );
 //     stack_push( parse_codes, the_tmp_cell );
-      // ToDo: inlining a constant is not a good idea when it is actually
-      // a global variable..., see the hack avoiding this in primitive_constant()
       stack_push_copies( parse_codes, def, def_len );
 
     }else{
