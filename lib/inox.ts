@@ -5962,6 +5962,16 @@ function clear_unshared_area( area : Area ){
 }
 
 
+// Release an owning reference, rather than a raw, already-cleared area.
+function release_area_reference( area : Area ){
+  if( area_is_shared( area ) ){
+    area_free( area );
+    return;
+  }
+  clear_unshared_area( area );
+}
+
+
 function clear( c : Cell ){
 // Clear the content of a cell, free potentially referenced sub values
 
@@ -5988,15 +5998,7 @@ function clear( c : Cell ){
 
   reset( c );
 
-  // Until it is no longer referenced, that area just needs to be unlocked
-  if( area_is_shared( area ) ){
-    area_free( area );
-    return;
-  }
-
-  // Last reference reached, need to clear the area now
-  clear_unshared_area( area );
-
+  release_area_reference( area );
 }
 
 
@@ -9884,7 +9886,7 @@ function primitive_switch_actor(){
   // 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
   // Release the outgoing VM pin only AFTER its state was saved. The task
   // and ready queue retain their own pins for a suspended live actor.
-  area_free( previous_actor );
+  release_area_reference( previous_actor );
   if( ! reserve_actor_stack( false, actor_stack_batch_spare ) )return;
   reserve_actor_stack( true, actor_stack_batch_spare );
 }
@@ -9904,7 +9906,7 @@ function primitive_switch_actor_raise(){
   // Self-directed events reuse the same data stack; avoid moving a Cell
   // onto itself (which would clear its owning reference).
   if( reason_cell != new_top )move_cell( reason_cell, new_top );
-  area_free( previous_actor );
+  release_area_reference( previous_actor );
   if( ! reserve_actor_stack( false, actor_stack_batch_spare ) )return;
   if( ! reserve_actor_stack( true, actor_stack_batch_spare ) )return;
   primitive_vm_raise();
@@ -16237,9 +16239,11 @@ function primitive_object_at(){
     return;
   }
 
-  clear_top();
-  clear( obj );
-  copy_cell( ptr, obj );
+  // The key Cell is available as temporary result storage. Acquire the
+  // attribute before consuming the receiver, even when it is its last owner.
+  clear( top );
+  copy_cell( ptr, top );
+  move_cell( top, obj );
 
 }
 primitive( "object.@", primitive_object_at );
@@ -16485,17 +16489,16 @@ primitive( "stack.drop-nice", primitive_stack_drop_nice );
  */
 
 function primitive_stack_fetch(){
-  let target = pop_reference();
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
+  // Retain the receiver until the result has acquired its reference.
+  const target = dereference_top();
+  const index_cell = TOS - ONE;
+  check_de&&mand_integer( index_cell );
   const length = value_of( target );
+  let index = value_of( index_cell );
   if( length == 0 ){
     FATAL( "stack.fetch, empty stack" );
     return;
   }
-  // ToDo: handle negative indices where -1 is the older item in the stack
-  let index = pop_integer();
   if( index < 0 ){
     index += length;
   }
@@ -16503,9 +16506,9 @@ function primitive_stack_fetch(){
     FATAL( "stack.fetch, index out of range" );
     return;
   }
-  // 2026-11-23 - GPT-6 coding agent under Jean Hugues Noel Robert.
-  // Indexed items begin one cell after the stack length header.
-  copy_cell( target + ( index + 1 ) * ONE, push() );
+  copy_cell( target + ( index + 1 ) * ONE, index_cell );
+  clear( TOS );
+  TOS -= ONE;
 }
 primitive( "stack.fetch", primitive_stack_fetch );
 
