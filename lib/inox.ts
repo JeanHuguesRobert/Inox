@@ -4755,18 +4755,36 @@ function area_garbage_collector() : Count {
         break;
       }
 
-      // Coalesce consecutive two free areas
+      // Physical neighbours need not be adjacent in the unordered free list.
+      // Unlink only the absorbed area, preserving every intervening node.
+      let prev = 0;
+      let member = the_first_free_area;
+      let found_current = false;
+      let absorbed_prev = 0;
+      let found_absorbed = false;
+      let remaining = cells_in_heap + 1;
+      while( member && remaining-- > 0 ){
+        if( member == cell )found_current = true;
+        if( member == potential_next_area ){
+          absorbed_prev = prev;
+          found_absorbed = true;
+        }
+        if( found_current && found_absorbed )break;
+        prev = member;
+        member = area_next( member );
+      }
+      // A header-like pattern outside the free list is not a free area.
+      if( ! found_current || ! found_absorbed )break;
+      const successor = area_next( potential_next_area );
+      if( absorbed_prev ){
+        area_set_next( absorbed_prev, successor );
+      }else{
+        the_first_free_area = successor;
+      }
       let total_size = area_size( cell ) + area_size( potential_next_area );
       area_set_size( cell, total_size );
-      area_set_next( cell, area_next( potential_next_area ) );
       reset( header_of_area( potential_next_area ) );
       reset( header_of_area( potential_next_area ) + ONE );
-
-      // If that was the head of the free list, update it
-      if( the_first_free_area == potential_next_area ){
-        the_first_free_area = cell;
-        alloc_de&&mand( area_is_free( the_first_free_area ) );
-      }
       how_much_was_collected++;
 
       // Check that it did work

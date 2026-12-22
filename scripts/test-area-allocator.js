@@ -73,6 +73,41 @@ try{
       require(guard==rem+tail-2,"guard boundary");
       printf("PASS remainder %d\\n",tail);
     }
+    for(int order=0;order<3;order++){
+      Area sentinel=isolated();
+      Area a=allocate_cells(12)+2*ONE,b=allocate_cells(12)+2*ONE;
+      allocate_cells(1);
+      Area other=allocate_cells(12)+2*ONE;
+      allocate_cells(1);
+      area_set_size(a,12*size_of_cell);
+      area_set_size(other,12*size_of_cell);
+      area_set_size(b,12*size_of_cell);
+      if(order==0){
+        area_turn_free(a,other);area_turn_free(other,b);area_turn_free(b,sentinel);
+        the_first_free_area=a;
+      }else if(order==1){
+        area_turn_free(b,other);area_turn_free(other,a);area_turn_free(a,sentinel);
+        the_first_free_area=b;
+      }else{
+        area_turn_free(other,a);area_turn_free(a,b);area_turn_free(b,sentinel);
+        the_first_free_area=other;
+      }
+      // Restrict the disposable heap scan to these newly created areas.
+      the_very_first_cell=header_of_area(a)-ONE;
+      last_visited_cell=the_very_first_cell;
+      require(area_garbage_collector()>0,"collector merges physical neighbours");
+      require(area_size(a)==24*size_of_cell,"collector merged size");
+      if(order==0){
+        require(the_first_free_area==a && area_next(a)==other &&
+                area_next(other)==sentinel,"collector preserves unrelated list node");
+      }else{
+        require(the_first_free_area==other && area_next(other)==a &&
+                area_next(a)==sentinel,"collector preserves head and unrelated list node");
+      }
+      require(allocate_area(tag_stack,22*size_of_cell)==a,"collector merged reuse");
+      require(allocate_area(tag_stack,10*size_of_cell)==other,"collector unrelated reuse");
+      printf("PASS collector unordered free list %d\\n",order);
+    }
     fflush(stdout);_exit(0);
   }
 `;
@@ -80,7 +115,7 @@ try{
   const exe=path.join(tmp,'probe');
   run(process.env.CXX||'g++',['-std=c++17','-O2','-DINOX_FAST',source,'-o',exe]);
   const result=run(exe,['-e','allocator-probe']);
-  assert.equal((result.match(/PASS /g)||[]).length,23,result);
+  assert.equal((result.match(/PASS /g)||[]).length,26,result);
   console.log(result.replace(/^cli-stdlib\.nox \(basic old-school\) loaded/,''));
-  console.log('Direct allocator: 23/23');
+  console.log('Direct allocator: 26/26');
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}
