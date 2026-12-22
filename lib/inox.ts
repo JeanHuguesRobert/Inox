@@ -3303,20 +3303,20 @@ class LeanString {
 
   // Assignment operator
   LeanString& operator=( const LeanString& str ){
-    // First, forget the old string
+    // Acquire the source before releasing the destination (including self-assignment).
+    Area new_cell = ptr_to_cell( str.cstr );
+    lean_str_lock( new_cell );
     lean_str_free( ptr_to_cell( cstr ) );
-    // Then share the new one
-    lean_str_lock( ptr_to_cell( str.cstr ) );
-    cstr = str.cstr;
+    cstr = to_cstr( new_cell );
     return *this;
   }
 
   // Assignment operator from a C string
   LeanString& operator=( TxtC str ){
-    // Forget the old string
+    // Copy first: str may point into the destination's current string.
+    Area new_cell = lean_str_new_from_native( str );
     lean_str_free( ptr_to_cell( cstr ) );
-    // Make a new one to remplace the old one
-    cstr = to_cstr( lean_str_new_from_native( str ) );
+    cstr = to_cstr( new_cell );
     return *this;
   }
 
