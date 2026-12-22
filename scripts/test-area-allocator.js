@@ -52,6 +52,27 @@ try{
       require(allocate_area(tag_stack,n*size_of_cell)==a,"small area reuse");
       printf("PASS small pool %d\\n",n);
     }
+    for(int tail=1;tail<=11;tail++){
+      Area sentinel=isolated();
+      const int requested=12;
+      Area a=allocate_cells(requested+2+tail)+2*ONE;
+      Cell guard=allocate_cells(1);
+      area_init_busy(a,tag_stack,(requested+2+tail)*size_of_cell);
+      area_free(a);
+      require(allocate_area(tag_stack,requested*size_of_cell)==a,"first fit");
+      require(area_size(a)==(requested+2)*size_of_cell,"exact physical busy size");
+      Area rem=a+requested+2;
+      if(tail==1){
+        require(allocate_cell()==rem-2,"single remainder cell reused");
+      }else{
+        require(area_is_free(rem),"remainder free header");
+        require(area_size(rem)==tail*size_of_cell,"remainder physical size");
+        require(allocate_area(tag_stack,(tail-2)*size_of_cell)==rem,"remainder reused");
+      }
+      require(the_first_free_area==sentinel,"sentinel preserved");
+      require(guard==rem+tail-2,"guard boundary");
+      printf("PASS remainder %d\\n",tail);
+    }
     fflush(stdout);_exit(0);
   }
 `;
@@ -59,7 +80,7 @@ try{
   const exe=path.join(tmp,'probe');
   run(process.env.CXX||'g++',['-std=c++17','-O2','-DINOX_FAST',source,'-o',exe]);
   const result=run(exe,['-e','allocator-probe']);
-  assert.equal((result.match(/PASS /g)||[]).length,12,result);
+  assert.equal((result.match(/PASS /g)||[]).length,23,result);
   console.log(result.replace(/^cli-stdlib\.nox \(basic old-school\) loaded/,''));
-  console.log('Direct allocator: 12/12');
+  console.log('Direct allocator: 23/23');
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}

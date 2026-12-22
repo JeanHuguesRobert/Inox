@@ -5180,14 +5180,14 @@ function allocate_area( klass : Tag , sz : Size ) : Area {
     // Break big area and release extra space
     let remaining_size = area_sz - adjusted_size;
 
-    // Only split if the remaining area is big enough for the smallest payload
-    if( remaining_size > 2 * size_of_cell ){
+    // Two cells suffice for a zero-payload free area.
+    if( remaining_size >= 2 * size_of_cell ){
       let remaining_area = area + to_cell( adjusted_size );
       area_set_size( remaining_area, remaining_size );
       // If the remaining size is small, move it to one of the small area lists
       if( remaining_size < ( small_areas_length_limit + 2 ) * size_of_cell ){
         let remaining_length = to_cell( remaining_size ) - 2;
-        area_set_next( remaining_area, all_free_lists_by_area_length[ remaining_length ] );
+        area_turn_free( remaining_area, all_free_lists_by_area_length[ remaining_length ] );
         all_free_lists_by_area_length[ remaining_length ] = remaining_area;
         area_stat_freed_small_areas += 1;
         area_stat_freed_small_bytes += remaining_size;
@@ -5205,9 +5205,10 @@ function allocate_area( klass : Tag , sz : Size ) : Area {
         );
       }
 
-    }else{
-      // The area is too small to split, use it all
-      adjusted_size = area_sz;
+    }else if( remaining_size == size_of_cell ){
+      // The exact payload size must remain intact; return the lone tail
+      // to the single-cell allocator rather than silently losing it.
+      cell_free( area + to_cell( adjusted_size ) - 2 * ONE );
     }
 
     // Mark the found free area as busy, for the requested size + the headers
