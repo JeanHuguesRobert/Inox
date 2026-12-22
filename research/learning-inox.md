@@ -508,6 +508,7 @@ Lines below are for jhrobert to track corrections.
 ### Backlinks
 
 *These documents link to this file:*
+- [Histoire du développement d'Inox et de L9 (2021–2026)](histoire-du-developpement-inox-l9.md)
 - [Inox naming conventions and design influences](naming-conventions.md)
 - [Research Index — Inox](index.md)
 <!-- END_AUTO: backlinks -->
