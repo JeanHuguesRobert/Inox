@@ -1,6 +1,7 @@
 ---
 canonical_url: https://github.com/JeanHuguesRobert/Inox/blob/master/README.md
 last_stamped_at: 2026-05-21T00:00:00.000Z
+last_modified_at: 2026-12-22
 title: The Iɴᴏx programming language
 author: unknown
 affiliation: unknown
@@ -30,7 +31,7 @@ review:
 
 Iɴᴏx is a concatenative script language designed for **edge computing, IoT, and ML-era distributed systems**. It is the intended runtime substrate for the agents and nodes of the future FractaVolta network — working name *Fractanet* — and aims, over time, to descend from comfortable hosts (Node.js, Deno, browsers) all the way down to bare metal on microcontrollers like the ESP32.
 
-Started in June 2021. The reference implementation is in TypeScript. Production-quality versions will be hand-coded for each target (WASM, then C/C++, then progressively smaller runtimes). Inox is **not yet** production-ready; this repository documents the design and the road.
+Started in June 2021. Inox now has a working historical TypeScript implementation, a restored native C++ runtime on Linux ARM64, and an independent experimental JavaScript-native materialization. The [AbstractInox contract](research/abstract-inox-contract.md) defines their common observable semantics without requiring an identical physical representation. The project is still in development: usable profiles and demonstrated capabilities coexist with incomplete cross-runtime conformance and unimplemented targets.
 
 ---
 
@@ -45,10 +46,10 @@ Inox is the **language and runtime substrate** of a multi-repository public corp
 | [Cogentia](https://github.com/JeanHuguesRobert/cogentia) | Cognitive infrastructure tooling. `cogentia.js` CLI, Cogentia Commons methodology, continuation protocol. |
 | [inseme](https://github.com/JeanHuguesRobert/inseme) | Platform — COP runtime, briques, Kudocracy.Survey, Inseme Agora, Ophélia AI mediator, Atlas of Biodiversity. |
 | [barons-Mariani](https://github.com/JeanHuguesRobert/barons-Mariani) | Political and institutional framework. Plan 2038, *Discours de la seconde méthode*. |
-| **Inox** | **Language and runtime substrate. Concatenative stack VM, strict control/data plane separation, designed for nodes of the future *Fractanet*. JavaScript today, WASM and C/C++ next, ESP32 bare-metal eventually.** |
+| **Inox** | **Language and runtime substrate. Concatenative stack VM, strict control/data plane separation, designed for nodes of the future *Fractanet*. TypeScript and native C++ today, experimental JavascriptInox, with WASM and ESP32 among the prospective targets.** |
 | [Ubikia](https://github.com/JeanHuguesRobert/ubikia) | Editorial derivation and publication layer. Source-first derived products, personas, platform packages, and publication ledger. |
 
-Inox is **not yet** the runtime running the other repos. JavaScript and TypeScript do that work today. The vocation is to replace JS progressively, starting at the edge — small, autonomous, traceable nodes that coordinate without a capturable centre. That is the same architectural question the corpus asks at five other scales: at the network level via [Patent US7606221B2](https://patents.google.com/patent/US7606221B2/en), at the territory level via [VIGILIA](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/vigilia.md), at the individual level via [Cogentia](https://github.com/JeanHuguesRobert/cogentia), at the governance level via [DHITL](https://github.com/JeanHuguesRobert/marenostrum/blob/main/research/DHITL.md), and at the energy level via [the Energy Packet Network](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/UNCONSCIOUS_GRID.md).
+Inox is **not yet** the general-purpose runtime of the other repositories, which still rely primarily on JavaScript and TypeScript. Experimental Inox/COP execution and migration have already been demonstrated ([#41](https://github.com/JeanHuguesRobert/Inox/issues/41#issuecomment-7657737445)). The vocation is to replace JS progressively where useful, starting at the edge — small, autonomous, traceable nodes that coordinate without a capturable centre. That is the same architectural question the corpus asks at five other scales: at the network level via [Patent US7606221B2](https://patents.google.com/patent/US7606221B2/en), at the territory level via [VIGILIA](https://github.com/JeanHuguesRobert/barons-Mariani/blob/main/research/vigilia.md), at the individual level via [Cogentia](https://github.com/JeanHuguesRobert/cogentia), at the governance level via [DHITL](https://github.com/JeanHuguesRobert/marenostrum/blob/main/research/DHITL.md), and at the energy level via [the Energy Packet Network](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/UNCONSCIOUS_GRID.md).
 
 The strict separation between **control plane** and **data plane** in Inox is the same architectural idea as the EPN's separation between routing protocol (commons) and operation (diverse), expressed at the language level. The corpus's [UNCONSCIOUS_GRID §8](https://github.com/JeanHuguesRobert/FractaVolta/blob/main/research/UNCONSCIOUS_GRID.md) names this pattern across layers; Inox is its language-level instance.
 
@@ -58,7 +59,9 @@ The corpus's **Rossignol criterion** — a dispositif is a valid procedural stab
 
 - [`research/index.md`](research/index.md) — generated document catalog
 - [`research/corpus-status.md`](research/corpus-status.md) — generated status, backlinks, and navigation checks
-- [`research/inox-spec.md`](research/inox-spec.md) — language-design reference
+- [`research/inox-spec.md`](research/inox-spec.md) — language-design reference, including historical design passages
+- [`research/abstract-inox-contract.md`](research/abstract-inox-contract.md) — common observable semantics across materializations
+- [`research/inox-images-lineages-and-hibernation.md`](research/inox-images-lineages-and-hibernation.md) — portable semantic images and native materializations
 - [`research/histoire-du-developpement-inox-l9.md`](research/histoire-du-developpement-inox-l9.md) — chronologie vérifiable d’Inox et de L9, avant et après les agents de coding
 - [`examples/hello.nox`](examples/hello.nox) — smallest working entry point on the default CLI path
 
@@ -67,14 +70,45 @@ The corpus's **Rossignol criterion** — a dispositif is a valid procedural stab
 ## What Inox is, in a few lines
 
 - **Concatenative** — verbs are juxtaposed, not nested. Forth lineage, with Smalltalk's message-passing and Erlang's actor-based concurrency.
-- **Stack-based virtual machine** — the basic data element is a 64-bit cell carrying a *typed value AND a name*.
+- **Stack-based virtual machine** — a logical Cell carries a *typed value AND a name*. The historical packed Cell and the Inox Micro portable format use 64 bits; other materializations may use native host representations.
 - **Named values** — every value has a name attached; access is by tag rather than by index or pointer identity.
 - **Reactive sets** — for distributed dataflow processing. Implementation path from Toubkal-style dataflow toward the [COP Reactive Cognitive Extension](https://github.com/JeanHuguesRobert/inseme/blob/main/packages/cop-core/REACTIVE_COGNITIVE_EXTENSION.md): see [`research/reactive_sets_inox_cop_implementation.md`](research/reactive_sets_inox_cop_implementation.md) (v0.1 working paper). inseme delegates the native runtime of that extension to Inox.
 - **Actors** — concurrency, asynchronicity, message passing.
 - **Multiple dialects** — prefix, infix, postfix notation; predefined and custom dialects per style.
 - **Strict separation of control plane and data plane** — data stays on stacks longer; state machines are expressed natively.
 
-**Current status (2026)**: a first usable *CLI / synchronous* flavour exists and is the default. Run `node builds/inox.js examples/hello.nox` (or `node bin/inox.js ...` / `npx inox` after setup). It uses only the core (bootstrap.nox + forth.nox) — no l9 OO yet — with sync primitives for stdin/args/exit/out so scripts behave like small C/Forth tools. The l9 layer (classes, tasks, actors from the l8 lineage) is still under repair; `INOX_WITH_L9=1` is now useful for targeted probes and short repros, but the full l9 bootstrap is not stable yet. See `bin/inox.js`, the bottom of `lib/inox.ts` (run_program + direct entry), and `lib/arg-test.nox` (historical) for details. Postfix style is reliable; some parenthesized call syntax lives in l9.
+## Current implementation status — 22 December 2026
+
+One language, two functional levels (scripting and L9/system programming), and several materializations:
+
+| Runtime / profile | Current evidence |
+|---|---|
+| Historical TypeScript | Working Node.js CLI, scripting library and L9. Differential reference for established behavior, subject to evidenced corrections. |
+| Native C++ | Restored Linux ARM64 runtime: CLI, L9 tasks, host timers and readiness events, native TCP and minimal HTTP examples; normal and fast execution profiles. [Restoration](https://github.com/JeanHuguesRobert/Inox/commit/da12158), [fast execution](https://github.com/JeanHuguesRobert/Inox/commit/5c875ff). |
+| JavascriptInox | Independent experimental host-native materialization, with native JS values, explicit VM state and a growing subset of the shared language. Browser execution and distributed CPS computation demonstrated; full L9 convergence remains open. [#41](https://github.com/JeanHuguesRobert/Inox/issues/41). |
+| Inox Micro / images | Host-side executable reference prototype for the portable 8-byte Cell format, content-addressed base images and base-bound delta images. Not yet a qualified ESP32 runtime. [Prototype](tools/inox-image/README.md). |
+
+Quick start (Node.js, after installing dependencies):
+
+```bash
+npm run build
+node builds/inox.js examples/hello.nox
+INOX_WITH_L9=1 node bin/inox.js -e '42 out'
+npm run test:micro:host-image
+npm run test:javascript-inox
+```
+
+The opt-in L9 layer now has tested building blocks for dynamic objects and actors, cooperative tasks and joins, Signal/Semaphore/Mutex/Lock, Outcome/Boxon/Moxon, Parole/Whisper, reusable templates, fork/join and queues. Native host-event and network tests are also available. L9 is no longer merely a bootstrap experiment, but its coverage differs by materialization. Native Reactive Sets and the complete distributed COP integration remain separate work.
+
+### Dated verification milestones
+
+- **3 December:** JavascriptInox campaign recorded 275 passed, five deferred, zero failed; three SIGKILL recovery scenarios succeeded twice. Earlier, computation migrated Fracta2 → ThinkPad → Fracta2 and returned 108. [Evidence and current boundaries](https://github.com/JeanHuguesRobert/Inox/issues/41#issuecomment-7657737445).
+- **13 December:** 493 distinct differential TypeScript/C++ conformance cases passed in 24 suites on the recorded candidate; the receiver-last migration was subsequently published on 18 December. [Campaign](https://github.com/JeanHuguesRobert/Inox/issues/34#issuecomment-7679477611), [publication](https://github.com/JeanHuguesRobert/Inox/commit/2a63f02).
+- **18 December:** a calibrated six-profile [performance benchmark](https://github.com/JeanHuguesRobert/Inox/issues/42#issuecomment-7841984944) was recorded. Native source-loading correction reduced median full-L9 RSS from 116,964 to 4,572 KiB and startup wall time from 0.47 to 0.26 s on the tested ARM64 configuration. The final targeted native campaign passed CLI 23/23, L9/host 20/20, static-fast 8/8, TCP/HTTP 4/4 and bootstrap 4/4; TypeScript stack relocation 8/8 and target generation also passed. [Evidence](https://github.com/JeanHuguesRobert/Inox/issues/42#issuecomment-7852148036), [fix](https://github.com/JeanHuguesRobert/Inox/commit/e6429ed).
+
+These are recorded results at their respective revisions, not a fresh full test run on 22 December. The full differential requalification after subsequent fixes, remaining allocator investigations, full JavascriptInox L9 convergence, and native Reactive Sets remain open. See [#42](https://github.com/JeanHuguesRobert/Inox/issues/42), [#34](https://github.com/JeanHuguesRobert/Inox/issues/34) and [#40](https://github.com/JeanHuguesRobert/Inox/issues/40).
+
+*Status refresh: GPT-6.2 under Jean Hugues Noël Robert's direction, based on published commits and dated issue receipts.*
 
 The pattern is old (Forth, 1970). The application is new: building **uncapturable computational nodes** that descend gracefully from Node.js to bare metal as the underlying network matures.
 
@@ -85,7 +119,7 @@ Per the explicit design idea:
 > my idea is that the "scripting" version should be fairly "obvious" for coding Agents ; whereas the "system programming" cannot be obvious because it manipulate more complex and much less usual concepts ; hence the two versions
 
 - **Scripting (default, the obvious one for Agents)**: `cli-stdlib.nox` (loaded automatically). Old-school rich stdlib + decent modern script update ergonomics + the `js.*` bridge (js.require / js.eval / js.get+js.call etc.). The fact that it runs on a real JS VM is treated as an advantage for easy extension to specific needs. Agents write natural `.nox` here. See `research/js-interop-api-for-scripting-layer.md` + `examples/js-bridge-demo.nox`.
-- **System programming (opt-in, intentionally non-obvious)**: `INOX_WITH_L9=1` loads `l9.nox` (the dynamic objects/actors layer from l8) + future COP integration. This is where continuations-as-input, cognitive packets, artifacts with stability/retention/cache, judgment-based obsolescence, fork/join of cogitors, control/data plane, reactive sets etc. live. It cannot be "obvious" because those are the complex and unusual concepts the substrate must manipulate.
+- **System programming (opt-in, intentionally non-obvious)**: `INOX_WITH_L9=1` loads `l9.nox` (the dynamic objects/actors layer from L8), with tested local concurrency and host integration on supported profiles. Continuations-as-input, cognitive packets, artifact retention/cache, judgment-based obsolescence, distributed fork/join and native Reactive Sets are the broader direction, with varying degrees of experimental implementation. It cannot be "obvious" because those are the complex and unusual concepts the substrate must manipulate.
 
 The split keeps agent logic obvious while the full power (and complexity) is available when needed. This is the practical path while the l9 layer stabilizes, and aligns with the larger goal of moving the corpus out of JavaScript and into Inox-native `.nox` (see Inox#17).
 
@@ -111,13 +145,17 @@ Operational detail: [`research/inox-remote-serve.md`](research/inox-remote-serve
 
 ## Implementation roadmap
 
-The reference implementation defines syntax and semantics. Production versions will be hand-coded per target.
+The [AbstractInox contract](research/abstract-inox-contract.md) is the common semantic reference, not a universal ABI. Runtime-specific representations and optimizations are welcome where the observable contract is preserved.
 
-1. **Today** — TypeScript reference implementation on **Node.js / Deno / browsers**. Used to validate the language design.
-2. **Next** — **WebAssembly** target, for browser-embedded and edge runtimes.
-3. **Then** — **C/C++** implementation under Linux, for stronger performance and broader OS coverage.
-4. **Smaller OSes** — embedded Linux, real-time OSes.
-5. **Bare metal** — **ESP32** and similar microcontrollers. The minimum viable target where every byte counts.
+| Direction | Next work |
+|---|---|
+| TypeScript / C++ / JavascriptInox | Continue convergence and common conformance tests; resolve identified defects before optimizing. [#42](https://github.com/JeanHuguesRobert/Inox/issues/42), [#41](https://github.com/JeanHuguesRobert/Inox/issues/41), [#34](https://github.com/JeanHuguesRobert/Inox/issues/34), [#33](https://github.com/JeanHuguesRobert/Inox/issues/33). |
+| Erlang / BEAM (exploratory) | Principal's proposal, 22 December: implement the Inox execution loop in Erlang, comparing portable binary Cells and native BEAM representations. Evaluate reuse of the same implementation on AtomVM. No implementation or measured compatibility yet. |
+| WebAssembly | Prospective runtime target for browser and edge use. |
+| Inox Micro / ESP32 | Continue portable image and native core work; evaluate appropriate substrates rather than requiring a single implementation strategy. [#27](https://github.com/JeanHuguesRobert/Inox/issues/27), [#30](https://github.com/JeanHuguesRobert/Inox/issues/30). |
+| Reactive Sets | Implement and qualify the bounded native seed. [#40](https://github.com/JeanHuguesRobert/Inox/issues/40). |
+
+Structural flexibility is a feature of Inox: its dialects, abstract semantics, physical Cell representations and execution substrates are distinct dimensions. The portable binary representation is useful for images and exchange; native representations may exploit host capabilities. This direction extends the existing [materialization contract](research/abstract-inox-contract.md) and [image lifecycle architecture](research/inox-images-lineages-and-hibernation.md), not a change of language semantics.
 
 The goal is not to replace every existing language. The goal is to give the *Fractanet* a runtime that travels comfortably across these layers, with the same semantics and the same traceability everywhere.
 
