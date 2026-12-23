@@ -18639,16 +18639,17 @@ function run(){
               debugger;
               // CSP = old_csp;
             }
-// #2026: This was added in 2026:
-            /**/ if( run_de ){
-              /**/ try {
-                /**/ const cspname = name_of( CSP );
-                /**/ const cspname_txt = tag_as_text( cspname );
-                /**/ if( cspname === the_tag_for_dynamic_area_size || cspname_txt === "_dynsz" ){
-                  /**/ console.error( "DIAG: BAD _dynsz on CSP after primitive verb_id=" + tag_as_text( verb_id ) + " CSP=" + C(CSP) + " name=" + cspname_txt + " old_csp=" + C(old_csp) + " at old_ip=" + C(old_ip) );
-                /**/ }
-              /**/ } catch(e){ console.error("DIAG: run_de _dynsz check err " + e); }
-            /**/ }
+            // A Cell name is not evidence that CSP addresses an area header.
+            // Report the actual cursor and bounds without inspecting invalid memory.
+            if( CSP < ACTOR_control_stack || CSP >= ACTOR_control_stack_limit ){
+              bug( S()+ "Control stack cursor out of bounds after "
+                + tag_as_text( verb_id ) + ", CSP=" + C(CSP)
+                + ", base=" + C(ACTOR_control_stack)
+                + ", limit=" + C(ACTOR_control_stack_limit)
+                + ", previous CSP=" + C(old_csp) + ", IP=" + C(old_ip)
+              );
+              debugger;
+            }
             if( IP && IP != old_ip ){
               const code = name_of( old_ip - ONE );
               if( code != tag( "run" )
@@ -19318,24 +19319,14 @@ primitive( "scope", primitive_scope );
 function primitive_scope_close(){
   // Clear all values in control stack, down to scope open sentinel
   while( true ){
-// #2026: This was added in 2026:
-    /**/ if( run_de ){
-      /**/ try {
-        /**/ const nm = name_of( CSP );
-        /**/ const nmt = tag_as_text( nm );
-        /**/ if( nm === the_tag_for_dynamic_area_size || nmt === "_dynsz" || CSP <= ACTOR_control_stack ){
-          /**/ console.error( "DIAG: primitive_scope_close while CSP=" + C(CSP) + " name=" + nmt + " (may be _dynsz or low)" );
-        /**/ }
-      /**/ } catch(e){}
-    /**/ }
-    const info = info_of( CSP );
-    if( unpack_name( info ) == tag_scope_open ){
-      break;
-    }
-    // Check limit
+    // Check limit before inspecting the candidate sentinel.
     if( check_de && CSP <= ACTOR_control_stack ){
       FATAL( "Missing scope open sentinel" );
       return;
+    }
+    const info = info_of( CSP );
+    if( unpack_name( info ) == tag_scope_open ){
+      break;
     }
     drop_control();
   }

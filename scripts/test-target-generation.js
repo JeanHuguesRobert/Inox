@@ -70,7 +70,9 @@ try{
  }
  // Actual failure diagnostics remain available, including dump failures.
  assert.match(shared,/DIAG: control underflow in dump_stacks/);
- assert.match(shared,/DIAG: BAD _dynsz on CSP after primitive/);
+ assert.doesNotMatch(shared,/DIAG: BAD _dynsz on CSP after primitive/);
+ assert.doesNotMatch(shared,/DIAG: primitive_scope_close while/);
+ assert.match(cpp,/Control stack cursor out of bounds after/);
  assert.doesNotMatch(cpp,/^\s*try \{ console\.error\( "DIAG:/m);
  assert.match(cpp,/static i32 traced_file\s*= 0;/);
  assert.ok(cpp.indexOf('static i32 traced_file')<cpp.indexOf('/*ts{',cpp.indexOf("'mand' is short")));
