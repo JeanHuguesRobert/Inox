@@ -147,6 +147,7 @@ see https://en.wikipedia.org/wiki/Virtual_machine
 // ToDo: remove unused includes
 #include <cstring>
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <ctype.h>
 #include <stdbool.h>
@@ -20438,7 +20439,12 @@ function primitive_read_line(){
   /**/ while( true ){
   /**/   let n = 0;
   /**/   try{ n = fs.readSync( 0, one, 0, 1, null ); }
-  /**/   catch( e ){ if( ( e as { code?: string } ).code === "EAGAIN" ){ continue; } n = 0; }
+  /**/   catch( e ){
+  /**/     const err = e as { code?: string, message?: string };
+  /**/     if( err.code === "EINTR" )continue;
+  /**/     FATAL( "read-line failed: " + ( err.code || "unknown" ) + ": " + ( err.message || String(e) ) );
+  /**/     return;
+  /**/   }
   /**/   if( n === 0 )break;
   /**/   const ch = String.fromCharCode( one[ 0 ] );
   /**/   if( ch === "\n" )break;
@@ -20452,7 +20458,10 @@ function primitive_read_line(){
       if( ch == 0 ){ FATAL("read-line: embedded NUL"); return; }
       if( ch != '\r' )line += (char)ch;
     }
-    if( ferror(stdin) ){ FATAL("read-line failed"); return; }
+    if( ferror(stdin) ){
+      int error = errno ? errno : EIO;
+      FATAL(S()+ "read-line failed: " + strerror(error)); return;
+    }
     push_text( line );
   }*/
 }
@@ -20467,32 +20476,36 @@ primitive( "read-line", primitive_read_line );
 // Read into a geometrically growing host buffer, then allocate one LeanString.
 // Repeated LeanString concatenation copies the whole prefix and fragments the
 // Inox arena. Works for files and non-seekable stdin, preserving input bytes.
-static bool native_read_text( FILE* file, Text& result ){
+// Return the actual system error (or a specific representation/resource error).
+static int native_read_text( FILE* file, Text& result ){
   char chunk[4096];
   char* buffer = NULL;
   size_t used = 0, capacity = 0;
   size_t limit = (size_t) INT32_MAX - 64;
-  bool valid = true;
-  size_t n;
-  while( (n = fread(chunk,1,sizeof(chunk),file)) != 0 ){
-    if( memchr(chunk,0,n) || n > limit - used ){ valid = false; break; }
+  int error = 0;
+  while( true ){
+    errno = 0;
+    size_t n = fread(chunk,1,sizeof(chunk),file);
+    if( ferror(file) ){ error = errno ? errno : EIO; break; }
+    if( !n )break;
+    if( memchr(chunk,0,n) ){ error = EILSEQ; break; }
+    if( n > limit - used ){ error = EFBIG; break; }
     size_t needed = used + n + 1;
     if( needed > capacity ){
       size_t next = capacity ? capacity : sizeof(chunk)+1;
       while( next < needed )next = next > limit/2 ? limit+1 : next*2;
       char* grown = (char*) realloc(buffer,next);
-      if( !grown ){ valid = false; break; }
+      if( !grown ){ error = ENOMEM; break; }
       buffer = grown; capacity = next;
     }
     memcpy(buffer+used,chunk,n); used += n;
   }
-  if( ferror(file) )valid = false;
-  if( valid ){
+  if( !error ){
     if( used ){ buffer[used] = 0; result = buffer; }
     else result = "";
   }
   free(buffer);
-  return valid;
+  return error;
 }
 }*/
 
@@ -20502,14 +20515,20 @@ function primitive_read_all(){
   /**/ while( true ){
   /**/   let n = 0;
   /**/   try{ n = fs.readSync( 0, buf, 0, buf.length, null ); }
-  /**/   catch( e ){ if( ( e as { code?: string } ).code === "EAGAIN" ){ continue; } n = 0; }
+  /**/   catch( e ){
+  /**/     const err = e as { code?: string, message?: string };
+  /**/     if( err.code === "EINTR" )continue;
+  /**/     FATAL( "read-all failed: " + ( err.code || "unknown" ) + ": " + ( err.message || String(e) ) );
+  /**/     return;
+  /**/   }
   /**/   if( n === 0 )break;
   /**/   data += Buffer.from( buf.buffer, 0, n ).toString( "utf8" );
   /**/ }
   /**/ push_text( data );
   /*c{
     Text data;
-    if( !native_read_text(stdin,data) ){ FATAL("read-all failed"); return; }
+    int error = native_read_text(stdin,data);
+    if( error ){ FATAL(S()+ "read-all failed: " + strerror(error)); return; }
     push_text( data );
   }*/
 }
@@ -25507,9 +25526,9 @@ function eval_file( name : TxtC ){
       FATAL( "Can't open file: " + filename );
       return;
     }
-    bool valid = native_read_text(file,source_code);
+    int error = native_read_text(file,source_code);
     fclose(file);
-    if( !valid ){ FATAL( "Can't read file: " + filename ); return; }
+    if( error ){ FATAL( "Can't read file: " + filename + ": " + strerror(error) ); return; }
     current_eval_content = source_code;
     processor( "{}", "{}", source_code );
   }*/
@@ -26068,9 +26087,9 @@ static int native_cli_file( const char* filename ){
   FILE* file = fopen(filename,"rb");
   if( !file ){ fprintf(stderr,"Cannot open %s\n",filename); return 1; }
   Text source;
-  bool valid = native_read_text(file,source);
+  int error = native_read_text(file,source);
   fclose(file);
-  if( !valid ){ fprintf(stderr,"Cannot read text file %s\n",filename); return 1; }
+  if( error ){ fprintf(stderr,"Cannot read text file %s: %s\n",filename,strerror(error)); return 1; }
   return native_cli_run(source.c_str(),filename,false);
 }
 
