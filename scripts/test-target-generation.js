@@ -9,7 +9,23 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'inox-target-regression-'));
 const env={...process.env,INOX_FULL:'0',INOX_WITH_L9:'0',INOX_L9:'0',INOX_TEST:'0'};
 try{
- fs.symlinkSync(path.join(root,'lib'),path.join(tmp,'lib'),'dir');
+ // A disposable source fixture exercises native-only lexical boundaries.
+ fs.mkdirSync(path.join(tmp,'lib'));
+ for(const name of fs.readdirSync(path.join(root,'lib'))){
+   if(name!=='inox.ts')fs.symlinkSync(path.join(root,'lib',name),path.join(tmp,'lib',name));
+ }
+ const nativeProbe = [
+   '/*c{',
+   'const int extraction_global = 7;',
+   'static int extraction_native_probe(){',
+   '  const int extraction_status = extraction_global;',
+   '  const size_t extraction_size = sizeof(int);',
+   '  const auto extraction_auto = extraction_status;',
+   '  return extraction_auto + (int)extraction_size;',
+   '}',
+   '}*/',
+ ].join('\n');
+ fs.writeFileSync(path.join(tmp,'lib','inox.ts'),fs.readFileSync(path.join(root,'lib','inox.ts'),'utf8')+'\n'+nativeProbe+'\n');
  fs.mkdirSync(path.join(tmp,'builds'));
  const run=args=>spawnSync(process.execPath,[path.join(root,'builds/inox.js'),...args],{cwd:tmp,env,encoding:'utf8',input:'',timeout:20000});
  const repl=run([]);
@@ -21,6 +37,10 @@ try{
  assert.match(generated.stdout,/Code generated/);
  for(const f of ['inox.cpp','inox.as.ts','inox.html','inox.md'])assert.ok(fs.statSync(path.join(tmp,'builds',f)).size>0);
  const cpp=fs.readFileSync(path.join(tmp,'builds/inox.cpp'),'utf8');
+ for(const line of nativeProbe.split('\n').slice(1,-1)){
+   assert.ok(cpp.split('\n').includes(line),'Native-only line must survive unchanged: '+line);
+ }
+
  const cli=cpp.indexOf('static void run_program(');
  assert.ok(cli>0);
  const open=cpp.lastIndexOf('/*ts{',cli);

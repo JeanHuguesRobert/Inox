@@ -2994,8 +2994,8 @@ static bool lean_str_eq_with_c_str( Cell cell1, TxtC str ){
     return str[ 0 ] == 0;
   }
 
-  const len1 = lean_str_length( cell1 );
-  const len2 = strlen( str );
+  i32 len1 = lean_str_length( cell1 );
+  i32 len2 = strlen( str );
   if( len1 != len2 ){
     return false;
   }
@@ -4238,7 +4238,7 @@ function grow_memory( sz : Size ){
     // Set the new limit
     the_cell_limit = to_cell( (int) new_mem + min_size );
 
-    const new_gap_area = the_cell_limit;
+    i32 new_gap_area = the_cell_limit;
 
     // Set two sentinel cells, gap header, just to help debug the interpreter
     set(
@@ -5034,7 +5034,7 @@ function allocate_area( klass : Tag , sz : Size ) : Area {
     // other problems like buffer overflows.
 
     // Add space to hold headers and terminating return and then align size
-    const adjusted_size = area_align_size( sz ) + 3 * size_of_cell;
+    i32 adjusted_size = area_align_size( sz ) + 3 * size_of_cell;
 
     // Allocate memory, cleared to 0
     void* ptr = calloc( adjusted_size / size_of_cell, size_of_cell );
@@ -9262,40 +9262,44 @@ function build_targets(){
 
     // Else, do some replacements
 
-    // Turn const INOX_XXX_XXX into #define INOX_XXX_XXX
-    replace(  /^const +INOX_([A-Z0-9_]+) += +(.+);(.*)$/,
-      "#define INOX_$1 $2$3" );
+    // Native-only blocks already contain C++, not shared declarations.
+    if( ! is_in_c_only_code ){
+      // Turn const INOX_XXX_XXX into #define INOX_XXX_XXX
+      replace(  /^const +INOX_([A-Z0-9_]+) += +(.+);(.*)$/,
+        "#define INOX_$1 $2$3" );
 
-    // Turn numerical constants into #define
-    replace( /^(\s*)const +([a-zA-Z0-9_]+) += +([0-9]+);$/,
-    "$1#define $2 $3" );
+      // Turn numerical constants into #define
+      replace( /^(\s*)const +([a-zA-Z0-9_]+) += +([0-9]+);$/,
+      "$1#define $2 $3" );
 
-    // Turn "let auto_" into C++ local automatic variables
-    // This takes advantage of C++ type inference
-    replace( /^(\s+) let +auto_/, "$1 auto auto_" );
+      // Turn "let auto_" into C++ local automatic variables
+      // This takes advantage of C++ type inference
+      replace( /^(\s+) let +auto_/, "$1 auto auto_" );
 
-    // Idem for "const auto_", turned into C++ local automatic variables
-    replace( /^(\s+) const +auto_/, "$1 auto auto_" );
+      // Idem for "const auto_", turned into C++ local automatic variables
+      replace( /^(\s+) const +auto_/, "$1 auto auto_" );
 
-    // Turn "let text" into C++ local automatic variables
-    // This takes advantage of C++ type inference
-    replace( /^(\s+) let +text/, "$1 auto text" );
+      // Turn "let text" into C++ local automatic variables
+      // This takes advantage of C++ type inference
+      replace( /^(\s+) let +text/, "$1 auto text" );
 
-    // Idem for "const text", turned into C++ local automatic variables
-    replace( /^(\s+) const +text/, "$1 auto text" );
+      // Idem for "const text", turned into C++ local automatic variables
+      replace( /^(\s+) const +text/, "$1 auto text" );
 
-    // Turn " let" into C++ i32 local variables
-    replace( /^(\s+) let /, "$1 i32 " );
+      // Turn " let" into C++ i32 local variables
+      replace( /^(\s+) let /, "$1 i32 " );
 
-    // 2026-12-12 — GPT-6.2 under JHR, #5/#33: shared loop declarations.
-    replace( /^(\s*for\s*\(\s*)let\s+/, "$1i32 " );
+      // 2026-12-12 — GPT-6.2 under JHR, #5/#33: shared loop declarations.
+      replace( /^(\s*for\s*\(\s*)let\s+/, "$1i32 " );
 
-    // Idem with " const", turned into i32 C++ local variables
-    replace( /^(\s+) const /, "$1 i32 " );
+      // Idem with " const", turned into i32 C++ local variables
+      replace( /^(\s+) const /, "$1 i32 " );
 
-    // Turn global "let" and "const" into C++ global static i32 variables
-    replace( /^let /,   "static i32 " );
-    replace( /^const /, "static i32 " );
+      // Turn global "let" and "const" into C++ global static i32 variables
+      replace( /^let /,   "static i32 " );
+      replace( /^const /, "static i32 " );
+
+    }
 
     // //c/ lines are C++ specific lines
     replace(
@@ -13365,11 +13369,11 @@ function checked_int_power(){
 /*c{
 
 static void check_int_parameters( int* a, int* b ){
-  const p2 = pop();
-  const p1 = TOS;
+  i32 p2 = pop();
+  i32 p1 = TOS;
   if( check_de ){
-    const type_of_p2 = type_of( p2 );
-    const type_of_p1 = type_of( p1 );
+    i32 type_of_p2 = type_of( p2 );
+    i32 type_of_p1 = type_of( p1 );
     if( type_of_p2 > type_integer ){
       FATAL( "bad type, expecting integer or boolean second operand" );
       return;
@@ -13832,42 +13836,42 @@ static void checked_int_is_less_or_equal(){
 
 
 static void checked_int_is_equal_to_1(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x == 1 );
 }
 
 static void checked_int_is_equal_to_minus_1(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x == -1 );
 }
 
 static void checked_int_is_equal_to_0(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x == 0 );
 }
 
 static void checked_int_is_not_equal_to_0(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x != 0 );
 }
 
 static void checked_int_is_less_than_0(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x < 0 );
 }
 
 static void checked_int_is_less_or_equal_to_0(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x <= 0 );
 }
 
 static void checked_int_is_greater_than_0(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x > 0 );
 }
 
 static void checked_int_is_greater_or_equal_to_0(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_boolean( x >= 0 );
 }
 
@@ -13925,22 +13929,22 @@ function checked_int_abs(){
 /*c{
 
 static void checked_int_not(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_integer( ~x );
 }
 
 static void checked_int_negative(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_integer( -x );
 }
 
 static void checked_int_sign(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_integer( x < 0 ? -1 : 1 );
 }
 
 static void checked_int_abs(){
-  const x = pop_integer();
+  i32 x = pop_integer();
   push_integer( x > 0 ? x : -x );
 }
 
@@ -20457,7 +20461,7 @@ function primitive_read_line(){
       if( ch != '\r' )line += (char)ch;
     }
     if( ferror(stdin) ){
-      int error = errno ? errno : EIO;
+      const int error = errno ? errno : EIO;
       FATAL(S()+ "read-line failed: " + strerror(error)); return;
     }
     push_text( line );
@@ -20483,7 +20487,7 @@ static int native_read_text( FILE* file, Text& result ){
   int error = 0;
   while( true ){
     errno = 0;
-    size_t n = fread(chunk,1,sizeof(chunk),file);
+    const size_t n = fread(chunk,1,sizeof(chunk),file);
     if( ferror(file) ){ error = errno ? errno : EIO; break; }
     if( !n )break;
     if( memchr(chunk,0,n) ){ error = EILSEQ; break; }
@@ -20525,7 +20529,7 @@ function primitive_read_all(){
   /**/ push_text( data );
   /*c{
     Text data;
-    int error = native_read_text(stdin,data);
+    const int error = native_read_text(stdin,data);
     if( error ){ FATAL(S()+ "read-all failed: " + strerror(error)); return; }
     push_text( data );
   }*/
@@ -25540,7 +25544,7 @@ function eval_file( name : TxtC ){
       FATAL( "Can't open file: " + filename );
       return;
     }
-    int error = native_read_text(file,source_code);
+    const int error = native_read_text(file,source_code);
     fclose(file);
     if( error ){ FATAL( "Can't read file: " + filename + ": " + strerror(error) ); return; }
     current_eval_content = source_code;
@@ -26101,7 +26105,7 @@ static int native_cli_file( const char* filename ){
   FILE* file = fopen(filename,"rb");
   if( !file ){ fprintf(stderr,"Cannot open %s\n",filename); return 1; }
   Text source;
-  int error = native_read_text(file,source);
+  const int error = native_read_text(file,source);
   fclose(file);
   if( error ){ fprintf(stderr,"Cannot read text file %s: %s\n",filename,strerror(error)); return 1; }
   return native_cli_run(source.c_str(),filename,false);
