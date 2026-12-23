@@ -16945,11 +16945,9 @@ function primitive_array_remove(){
  */
 
 function primitive_array_index(){
-  let array = pop_reference();
-  if( is_a_reference( array ) ){
-    array = value_of( array );
-  }
-  const value = TOS;
+  // Retain both operands while searching, then release them before returning.
+  const array = dereference_top();
+  const value = TOS - ONE;
   const array_length = value_of( array );
   let ii;
   for( ii = 0 ; ii < array_length ; ii++ ){
@@ -16962,6 +16960,7 @@ function primitive_array_index(){
   if( ii == array_length ){
     ii = -1;
   }
+  drop();
   clear_top();
   set_top_integer( tag_index, ii );
 }
@@ -16973,24 +16972,8 @@ primitive( "array.index", primitive_array_index );
  */
 
 function primitive_array_tag_index(){
-  let array = pop_reference();
-  if( type_of( array ) == type_reference ){
-    array = value_of( array );
-  }
-  const name = eat_tag( TOS );
-  const array_length = value_of( array );
-  let ii;
-  for( ii = 0 ; ii < array_length ; ii++ ){
-    if( value_of( array + ( ii + 1 ) * ONE ) == name
-    &&  type_of(  array + ( ii + 1 ) * ONE ) == type_tag
-    ){
-      break;
-    }
-  }
-  if( ii == array_length ){
-    ii = -1;
-  }
-  set_top_integer( tag_index, ii );
+  check_de&&mand_tag( TOS - ONE );
+  primitive_array_index();
 }
 primitive( "array.tag-index", primitive_array_tag_index );
 
