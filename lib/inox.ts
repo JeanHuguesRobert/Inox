@@ -20410,15 +20410,18 @@ primitive( "input", primitive_inox_input );
  */
 
 function primitive_exit(){
-  // tolerant for CLI end-of-script (stack may have leftovers like >locals): default 0
-  let code = 0;
-  /**/ try {
-  /**/   code = pop_integer();
-  /**/ } catch( e ){
-  /**/   if( TOS ) { try { drop(); } catch(ee){} }
-  /**/ }
+  // The host CLI owns implicit end-of-input success. Explicit exit takes
+  // an integer, like the original June 4 primitive, in both targets.
+  if( check_de && data_stack_is_empty() ){
+    FATAL( "exit, missing status" );
+    return;
+  }
+  if( check_de && type_of( TOS ) != type_integer ){
+    FATAL( "exit, expected integer status" );
+    return;
+  }
+  const code = pop_integer();
   /**/ if( typeof process !== "undefined" && process.exit ){ process.exit( code ); }
-  //c/ if( !data_stack_is_empty() && type_of(TOS)==type_integer )code = pop_integer();
   //c/ exit( (int) code );
 }
 primitive( "exit", primitive_exit );
