@@ -5122,127 +5122,140 @@ function allocate_area( klass : Tag , sz : Size ) : Area {
   let limit = 100000;
   let tmp_next = 0;
 
-  while( area ){
+  let reclaimed = false;
+  while( true ){
+    while( area ){
 
-    // Never loop forever
-    if( limit-- == 0 ){
-      allocate_area_entered = 0;
-      // ToDo: this does happen, but it is not clear why
-      FATAL( "Infinite loop in allocate_area" );
-      return 0;
-    }
-
-    alloc_de&&mand( area_is_free( area ) );
-
-    // Sort the list of free areas by address, bubble sort style, incremental
-    if( previous_area && false ){
-      if( previous_area > area ){
-        // Swap areas, the lower address "bubbles" down the list
-        tmp_next = area_next( area );
-        area_set_next( previous_area, tmp_next );
-        area_set_next( area, previous_area );
-        if( the_first_free_area == previous_area ){
-          the_first_free_area = area;
-          alloc_de&&mand( area_is_free( the_first_free_area ) );
-        }
-        tmp_next = previous_area;
-        previous_area = area,
-        area = tmp_next;
-        alloc_de&&mand_eq( area_next( previous_area ), area );
-        alloc_de&&mand_neq( area, 0 );
-      }
-      // Coalesce adjacent areas
-      if( previous_area + to_cell( area_sz ) == area ){
-        tmp_next = area_next( area );
-        area_set_next( previous_area, tmp_next );
-        area_set_size( previous_area, area_sz + area_size( area ) );
-        // Empty the area, it is now part of the previous area
-        reset( area - 2 * ONE );
-        reset( area - ONE );
-        if( area == the_first_free_area ){
-          the_first_free_area = previous_area;
-        }
-        // Can't une the area now, proper previous area is unknown, skip it
-        area = tmp_next;
-        if( area == 0 )break;
-      }
-    }
-
-    area_sz = area_size( area );
-    if( area_sz < adjusted_size ){
-      // The area is too small, try next one
-      previous_area = area;
-      area = area_next( area );
-      // Detect loop in list
-      if( area == the_first_free_area ){
-        debugger;
+      // Never loop forever
+      if( limit-- == 0 ){
+        allocate_area_entered = 0;
+        // ToDo: this does happen, but it is not clear why
+        FATAL( "Infinite loop in allocate_area" );
         return 0;
       }
-      continue;
-    }
 
-    // The area is big enough, use it
+      alloc_de&&mand( area_is_free( area ) );
 
-    // If the area is not the first one, remove it from the list
-    if( area != the_first_free_area ){
-      alloc_de&&mand_eq( area_next( previous_area ), area );
-      area_set_next( previous_area, area_next( area ) );
-
-    // if the area is the first one, update the head of the list
-    }else{
-      alloc_de&&mand_eq( area, the_first_free_area );
-      the_first_free_area = area_next( area );
-      alloc_de&&mand( area_is_free( the_first_free_area ) );
-    }
-
-    // Break big area and release extra space
-    let remaining_size = area_sz - adjusted_size;
-
-    // Two cells suffice for a zero-payload free area.
-    if( remaining_size >= 2 * size_of_cell ){
-      let remaining_area = area + to_cell( adjusted_size );
-      area_set_size( remaining_area, remaining_size );
-      // If the remaining size is small, move it to one of the small area lists
-      if( remaining_size < ( small_areas_length_limit + 2 ) * size_of_cell ){
-        let remaining_length = to_cell( remaining_size ) - 2;
-        area_turn_free( remaining_area, all_free_lists_by_area_length[ remaining_length ] );
-        all_free_lists_by_area_length[ remaining_length ] = remaining_area;
-        area_stat_freed_small_areas += 1;
-        area_stat_freed_small_bytes += remaining_size;
-      }else{
-        // The remaining area becomes the new first free area
-        area_turn_free( remaining_area, the_first_free_area );
-        alloc_de&&mand( area_is_free( the_first_free_area ) );
-        area_set_next( remaining_area, the_first_free_area );
-        the_first_free_area = remaining_area;
-        alloc_de&&mand( area_is_free( remaining_area ) );
-        // Asssert that the new free area is right after the allocated area
-        alloc_de&&mand_eq(
-          area + to_cell( adjusted_size ),
-          the_first_free_area
-        );
+      // Sort the list of free areas by address, bubble sort style, incremental
+      if( previous_area && false ){
+        if( previous_area > area ){
+          // Swap areas, the lower address "bubbles" down the list
+          tmp_next = area_next( area );
+          area_set_next( previous_area, tmp_next );
+          area_set_next( area, previous_area );
+          if( the_first_free_area == previous_area ){
+            the_first_free_area = area;
+            alloc_de&&mand( area_is_free( the_first_free_area ) );
+          }
+          tmp_next = previous_area;
+          previous_area = area,
+          area = tmp_next;
+          alloc_de&&mand_eq( area_next( previous_area ), area );
+          alloc_de&&mand_neq( area, 0 );
+        }
+        // Coalesce adjacent areas
+        if( previous_area + to_cell( area_sz ) == area ){
+          tmp_next = area_next( area );
+          area_set_next( previous_area, tmp_next );
+          area_set_size( previous_area, area_sz + area_size( area ) );
+          // Empty the area, it is now part of the previous area
+          reset( area - 2 * ONE );
+          reset( area - ONE );
+          if( area == the_first_free_area ){
+            the_first_free_area = previous_area;
+          }
+          // Can't une the area now, proper previous area is unknown, skip it
+          area = tmp_next;
+          if( area == 0 )break;
+        }
       }
 
-    }else if( remaining_size == size_of_cell ){
-      // The exact payload size must remain intact; return the lone tail
-      // to the single-cell allocator rather than silently losing it.
-      cell_free( area + to_cell( adjusted_size ) - 2 * ONE );
+      area_sz = area_size( area );
+      if( area_sz < adjusted_size ){
+        // The area is too small, try next one
+        previous_area = area;
+        area = area_next( area );
+        // Detect loop in list
+        if( area == the_first_free_area ){
+          debugger;
+          return 0;
+        }
+        continue;
+      }
+
+      // The area is big enough, use it
+
+      // If the area is not the first one, remove it from the list
+      if( area != the_first_free_area ){
+        alloc_de&&mand_eq( area_next( previous_area ), area );
+        area_set_next( previous_area, area_next( area ) );
+
+      // if the area is the first one, update the head of the list
+      }else{
+        alloc_de&&mand_eq( area, the_first_free_area );
+        the_first_free_area = area_next( area );
+        alloc_de&&mand( area_is_free( the_first_free_area ) );
+      }
+
+      // Break big area and release extra space
+      let remaining_size = area_sz - adjusted_size;
+
+      // Two cells suffice for a zero-payload free area.
+      if( remaining_size >= 2 * size_of_cell ){
+        let remaining_area = area + to_cell( adjusted_size );
+        area_set_size( remaining_area, remaining_size );
+        // If the remaining size is small, move it to one of the small area lists
+        if( remaining_size < ( small_areas_length_limit + 2 ) * size_of_cell ){
+          let remaining_length = to_cell( remaining_size ) - 2;
+          area_turn_free( remaining_area, all_free_lists_by_area_length[ remaining_length ] );
+          all_free_lists_by_area_length[ remaining_length ] = remaining_area;
+          area_stat_freed_small_areas += 1;
+          area_stat_freed_small_bytes += remaining_size;
+        }else{
+          // The remaining area becomes the new first free area
+          area_turn_free( remaining_area, the_first_free_area );
+          alloc_de&&mand( area_is_free( the_first_free_area ) );
+          area_set_next( remaining_area, the_first_free_area );
+          the_first_free_area = remaining_area;
+          alloc_de&&mand( area_is_free( remaining_area ) );
+          // Asssert that the new free area is right after the allocated area
+          alloc_de&&mand_eq(
+            area + to_cell( adjusted_size ),
+            the_first_free_area
+          );
+        }
+
+      }else if( remaining_size == size_of_cell ){
+        // The exact payload size must remain intact; return the lone tail
+        // to the single-cell allocator rather than silently losing it.
+        cell_free( area + to_cell( adjusted_size ) - 2 * ONE );
+      }
+
+      // Mark the found free area as busy, for the requested size + the headers
+      area_turn_busy( area, klass, sz + 2 * size_of_cell );
+
+      alloc_de&&mand( area_is_busy(     area ) );
+      alloc_de&&mand( ! area_is_shared( area ) );
+      alloc_de&&mand_neq( area, the_first_free_area );
+      alloc_de&&mand( area_is_free( the_first_free_area ) );
+
+      allocate_area_entered = 0;
+      area_stat_allocated_bytes += adjusted_size;
+      area_stat_allocated_areas += 1;
+      alloc_de&&mand_empty_area( area );
+      return area;
+
     }
 
-    // Mark the found free area as busy, for the requested size + the headers
-    area_turn_busy( area, klass, sz + 2 * size_of_cell );
-
-    alloc_de&&mand( area_is_busy(     area ) );
-    alloc_de&&mand( ! area_is_shared( area ) );
-    alloc_de&&mand_neq( area, the_first_free_area );
-    alloc_de&&mand( area_is_free( the_first_free_area ) );
-
-    allocate_area_entered = 0;
-    area_stat_allocated_bytes += adjusted_size;
-    area_stat_allocated_areas += 1;
-    alloc_de&&mand_empty_area( area );
-    return area;
-
+    // A failed search can mean fragmentation, not exhaustion. Reclaim
+    // adjacent free areas once before asking for additional heap storage.
+    // Keep the successful first-fit path unchanged.
+    if( reclaimed )break;
+    reclaimed = true;
+    area_garbage_collector_all();
+    area = the_first_free_area;
+    previous_area = 0;
+    limit = 100000;
   }
 
   // If nothing was found, allocate more memory for the heap and retry
