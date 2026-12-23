@@ -63,7 +63,14 @@ try{
  assert.ok(cpp.includes('boolean control, Length spare'));
  assert.ok(cpp.includes('void primitive_vm_raise( void );'));
  // Shared debug state and stack helpers; JS-only diagnostics remain inert in C++.
- assert.match(cpp,/\/\/ts\/[^\n]*console\.error\( "DIAG: primitive_clear_control entry/);
+ // #42: retired June investigation traces must not be reintroduced.
+ const shared=fs.readFileSync(path.join(root,'lib','inox.ts'),'utf8');
+ for(const name of ['primitive_clear_control','primitive_define_verb','primitive_make_local','primitive_scope','primitive_scope_close','primitive_as_block']){
+   assert.doesNotMatch(shared,new RegExp('DIAG: '+name+' (entry|after|before|block-case|other-case)'));
+ }
+ // Actual failure diagnostics remain available, including dump failures.
+ assert.match(shared,/DIAG: control underflow in dump_stacks/);
+ assert.match(shared,/DIAG: BAD _dynsz on CSP after primitive/);
  assert.doesNotMatch(cpp,/^\s*try \{ console\.error\( "DIAG:/m);
  assert.match(cpp,/static i32 traced_file\s*= 0;/);
  assert.ok(cpp.indexOf('static i32 traced_file')<cpp.indexOf('/*ts{',cpp.indexOf("'mand' is short")));
