@@ -22969,9 +22969,26 @@ function eval_definition_end(){
 
   // About to store the definition in some never freed cells
   const verb_tag = tag( parse_new_verb_name );
+  const bind_self = get_definition( verb_tag ) == 0;
   const len = stack_length( parse_codes );
   const def = stack_at( parse_codes, 0 );
   define_verb( verb_tag, def, len );
+
+  // A first definition can contain unresolved direct calls to itself.
+  // Its address is now known. Resolve them once, including inline blocks.
+  // A redefinition's references to the previous definition remain bound.
+  // Explicit indirections (run-by-tag, verb literals) use other instructions.
+  if( bind_self ){
+    const entry = get_definition( verb_tag );
+    for( let ii = 0 ; ii < len ; ii++ ){
+      const instruction = entry + ii * ONE;
+      if( type_of( instruction ) == type_verb
+      &&  name_of( instruction ) == verb_tag
+      &&  value_of( instruction ) == 0 ){
+        set_value( instruction, entry );
+      }
+    }
+  }
 
   if( de ){
     const chk_def = definition_by_name( parse_new_verb_name );
@@ -23326,9 +23343,8 @@ function add_machine_code( code : Tag ){
   // definition via the tag at execution time (see the `t == type_verb`
   // branch below — search for "late-binding lookup").
   //
-  // ToDo: a fixup queue would let us patch the value once the definition is
-  // registered, avoiding the runtime tag lookup. Not done; the lookup is a
-  // single hash hit per call site per execution.
+  // Direct self-references are resolved once by eval_definition_end.
+  // Other tag-based calls retain their dynamic resolution semantics.
   if( def == 0 ){
     set( the_tmp_cell, type_verb, code, 0 );
     stack_push( parse_codes, the_tmp_cell );
@@ -24186,8 +24202,8 @@ function primitive_eval(){
     //
     // Fix: when the token matches `parse_new_verb_name` (set by `to`),
     // treat it as if the verb already exists. We emit a tag-based call;
-    // the run loop fetches the definition from the verb table at execution
-    // time, by which point the `to ... .` definition is registered.
+    // eval_definition_end fixes its address once the definition is registered.
+    // Previously bound calls remain stable across redefinitions.
     //
     // This covers self-recursion only. Two extensions are deliberately
     // not implemented here:
