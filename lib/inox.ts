@@ -5374,21 +5374,21 @@ function area_free( area : Area ){
     return;
   }
 
-// #2026: This was added in 2026:
-  // Debug: delay the physical reclaim of the area (put on free lists etc.)
-  // This lets us rule out use-after-free / double-free / allocator reuse bugs
-  // by keeping the memory content alive (and not linked into free lists)
-  // across a region of code. Nestable via counter.
-  /**/ if( debug_delayed_free_depth > 0 ){
+  // Diagnostic quarantine takes ownership of the final raw allocation pin.
+  // Never discard that pin when the bounded native queue is full.
+  /**/ if( debug_delayed_free_depth > 0 && !allocate_area_entered ){
   /**/   debug_delayed_free_queue.push( area );
   /**/   return;
   /**/ }
-  //c/ if( debug_delayed_free_depth > 0 ){
-  //c/   if( debug_delayed_free_queue_count < DEBUG_MAX_DELAYED_FREES ){
-  //c/     debug_delayed_free_queue[ debug_delayed_free_queue_count++ ] = area;
-  //c/   }
-  //c/   return;
-  //c/ }
+  /*c{
+  #ifndef INOX_FAST
+    if( debug_delayed_free_depth > 0 && !allocate_area_entered
+    && debug_delayed_free_queue_count < DEBUG_MAX_DELAYED_FREES ){
+      debug_delayed_free_queue[ debug_delayed_free_queue_count++ ] = area;
+      return;
+    }
+  #endif
+  }*/
 
   // The whole area should be full of zeros, ie cleared
   alloc_de&&mand_empty_area( area );
@@ -5483,13 +5483,20 @@ function area_free( area : Area ){
  *    debug-flush-frees
  *
  *  The counter makes it nestable: only when depth returns to 0 do we
- *  actually reclaim the queued areas (by forcing their refcount to "last"
- *  and calling area_free which will now see depth==0).
+ *  release the quarantine's owning pin via area_free, without rewriting
+ *  any other reference counts. This delays raw storage reclamation only,
+ *  not destruction of its payload. The static Fast build omits quarantine.
  */
 
 function primitive_debug_delay_frees(){
-  debug_delayed_free_depth ++;
-  //c/ debug_delayed_free_depth ++;
+  /**/ debug_delayed_free_depth++;
+  /*c{
+  #ifdef INOX_FAST
+    FATAL( "debug-delay-frees unavailable in static Fast mode" );
+  #else
+    debug_delayed_free_depth++;
+  #endif
+  }*/
 }
 
 function debug_flush_delayed_frees_impl(){
@@ -5502,22 +5509,22 @@ function debug_flush_delayed_frees_impl(){
   /**/   for( let i = 0; i < q.length; i++ ){
   /**/     const a = q[i];
   /**/     if( a != 0 && area_is_busy( a ) ){
-  /**/       area_set_ref_count( a, 1 );
-  /**/       area_free( a );  // depth is 0, will do the real reclaim now
+  /**/       area_free( a );  // Release only the quarantine pin
   /**/     }
   /**/   }
   /**/ }
+  //c/ #ifndef INOX_FAST
   //c/ if( debug_delayed_free_depth > 0 ){ debug_delayed_free_depth--; }
   //c/ if( debug_delayed_free_depth == 0 && debug_delayed_free_queue_count > 0 ){
   //c/   for(int i=0; i<debug_delayed_free_queue_count; i++){
   //c/     Area a = debug_delayed_free_queue[i];
   //c/     if( a && area_is_busy(a) ){
-  //c/       area_set_ref_count( a, 1 );
   //c/       area_free( a );
   //c/     }
   //c/   }
   //c/   debug_delayed_free_queue_count = 0;
   //c/ }
+  //c/ #endif
 }
 
 function primitive_debug_flush_frees(){
@@ -16445,25 +16452,20 @@ primitive( "stack.fetch", primitive_stack_fetch );
  */
 
 function primitive_stack_fetch_nice(){
-// Fetch a value from the stack of an object, no error if stack is empty
-  let target = pop_reference();
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
+// Unlike stack.fetch, a miss is a valid result, including in Fast mode.
+  const target = dereference_top();
+  const index_cell = TOS - ONE;
+  check_de&&mand_integer( index_cell );
   const length = value_of( target );
-  if( length == 0 ){
-    push();
-    return;
-  }
-  let index = pop_integer();
-  if( index < 0 ){
-    index += length;
-  }
+  let index = value_of( index_cell );
+  if( index < 0 )index += length;
   if( index < 0 || index >= length ){
-    push();
-    return;
+    clear( index_cell );
+  }else{
+    copy_cell( target + ( index + 1 ) * ONE, index_cell );
   }
-  copy_cell( target + index * ONE, push() );
+  clear( TOS );
+  TOS -= ONE;
 }
 primitive( "stack.fetch-nice", primitive_stack_fetch_nice );
 

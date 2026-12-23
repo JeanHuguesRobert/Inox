@@ -51,6 +51,34 @@ try{
     require(area_is_busy(child)&&area_ref_count(child)==1,"reference ownership transferred");
     drop();
     require(area_is_free(child),"returned child released");
+    // Nice lookup consumes both operands even on an empty stack or miss.
+    const int indices[]={0,-1,1,-2};
+    for(int index: indices){
+      Area a=stack_preallocate(1);
+      Cell item=allocate_cell();
+      set(item,type_integer,tag_integer,42);stack_push(a,item);cell_free(item);
+      area_lock(a);
+      push_integer(index);push_reference(a);
+      primitive_stack_fetch_nice();
+      require(TOS==base+ONE,"nice fetch stack effect");
+      require((index==0||index==-1)?(type_of(TOS)==type_integer&&value_of(TOS)==42):info_of(TOS)==0,"nice fetch value or void");
+      require(area_ref_count(a)==1,"nice fetch releases receiver");
+      drop();release_area_reference(a);
+    }
+    Area empty=stack_preallocate(1);
+    area_lock(empty);
+    push_integer(0);push_reference(empty);
+    primitive_stack_fetch_nice();
+    require(TOS==base+ONE&&info_of(TOS)==0,"nice empty fetch consumes both operands");
+    require(area_ref_count(empty)==1,"nice empty releases receiver");
+    drop();release_area_reference(empty);
+    Area owner=stack_preallocate(1), nested_result=stack_preallocate(1);
+    Cell nested_cell=allocate_cell();
+    set(nested_cell,type_reference,tag_stack,nested_result);stack_push(owner,nested_cell);cell_free(nested_cell);
+    push_integer(0);push_reference(owner);primitive_stack_fetch_nice();
+    require(is_a_reference(TOS)&&reference_of(TOS)==nested_result,"nice sole owner returns nested reference");
+    require(area_ref_count(nested_result)==1,"nice nested result owns exactly one reference");
+    drop();
     // object.@ has the same lifetime obligation with a sole owner.
     Area obj=allocate_area(tag_stack,2*size_of_cell);
     set(obj,type_integer,tag_stack,2);
@@ -82,5 +110,12 @@ try{
   const result=run(exe,['-e','stack-fetch-ownership-probe']);
   assert.equal((result.match(/PASS /g)||[]).length,1,result);
   console.log(result);
-  console.log('Stack fetch ownership: PASS');
+  const body='0 :stack make.extensible-object >s 42 $s stack.push 0 $s stack.fetch-nice out -1 $s stack.fetch-nice out 1 $s stack.fetch-nice void? out -2 $s stack.fetch-nice void? out 0 0 :stack make.extensible-object stack.fetch-nice void? out';
+  for(const fast of [false,true]){
+    const code='to p '+(fast?'true fast! drop ':'false fast! drop ')+body+'. p';
+    const result=run(process.execPath,[path.join(root,'bin/inox.js'),'-e',code]);
+    assert.equal(result.replace(/^cli-stdlib\.nox \(basic old-school\) loaded/,''),'4242111');
+  }
+  assert.equal(run(exe,['-e','to p '+body+'. p']).replace(/^cli-stdlib\.nox \(basic old-school\) loaded/,''),'4242111');
+  console.log('Stack fetch ownership and Normal/Fast nice lookup: PASS');
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}
