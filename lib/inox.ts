@@ -17019,28 +17019,22 @@ primitive( "map.!", primitive_map_put );
  */
 
 function primitive_map_get(){
-  const map_cell = TOS;
-  check_de&&mand_reference( map_cell );
+  const map = dereference_top();
   const key_cell = TOS - ONE;
-  de&&mand_tag( key_cell );
-  const map = value_of( map_cell );
+  check_de&&mand_tag( key_cell );
+  const key = value_of( key_cell );
   const map_length = value_of( map );
-  // Search for the key
-  let ii = 0;
-  while( ii < map_length ){
-    if( name_of( map + ( ii + 1 ) * ONE ) == name_of( key_cell ) ){
-      break;
-    }
+  let ii = 1;
+  while( ii <= map_length ){
+    if( name_of( map + ii * ONE ) == key )break;
     ii++;
   }
-  if( ii == map_length ){
+  if( ii > map_length ){
     FATAL( "map.@, key not found" );
     return;
   }
-  reset( key_cell );
-  pop();
-  copy_cell( map + ( ii + 1 ) * ONE, TOS );
-  clear( map_cell );
+  copy_cell( map + ii * ONE, key_cell );
+  drop();
 }
 primitive( "map.get", primitive_map_get );
 
@@ -17130,11 +17124,9 @@ primitive( "map.?@", primitive_map_question_get );
  */
 
 function primitive_map_length(){
-  const map_cell = TOS;
-  check_de&&mand_reference( map_cell );
-  const map = value_of( map_cell );
+  const map = dereference_top();
   const map_length = value_of( map );
-  clear( map_cell );
+  clear_top();
   set_top_integer( tag_length, map_length );
 }
 primitive( "map.length", primitive_map_length );
