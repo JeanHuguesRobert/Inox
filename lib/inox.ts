@@ -7769,10 +7769,10 @@ function definition_of( id : Index  ) : Cell {
 // find_definition falls back to `the_default_verb_definition` while
 // get_definition returns 0 — that's expected, not a bug, so we only
 // assert when there IS a definition.
-  const def     = find_definition( id );
-  const get_def = get_definition( id );
-  if( get_def != 0 ){
-    de&&mand_eq( def, get_def );
+  const def = find_definition( id );
+  if( de ){
+    const get_def = get_definition( id );
+    if( get_def != 0 )mand_eq( def, get_def );
   }
 // #2026: Old code had:
 //   de&&mand_eq( def, get_definition( id ) );
@@ -16435,7 +16435,7 @@ primitive( "stack.pop", primitive_stack_pop );
 function primitive_stack_push(){
   // AbstractInox: ( value receiver -- ). The receiver owns the backing
   // allocation until the transfer has completed, including a sole owner.
-  if( TOS - ACTOR_data_stack < 2 * ONE || !is_a_reference( TOS ) ){
+  if( check_de && ( TOS - ACTOR_data_stack < 2 * ONE || !is_a_reference( TOS ) ) ){
     FATAL( "stack.push: expected value and receiver" );
     return;
   }
@@ -16776,7 +16776,7 @@ function reserve_actor_stack( control : boolean, spare : Length ) : boolean {
   const top = control ? CSP : TOS;
   const capacity = ( limit - base ) / ONE;
   const used = ( top - base ) / ONE;
-  if( spare < 0 || used < 0 || used >= capacity ){
+  if( check_de && ( spare < 0 || used < 0 || used >= capacity ) ){
     // An invalid cursor may already indicate memory damage. Do not unwind it.
     mand( false );
     return false;
@@ -16795,8 +16795,10 @@ function reserve_actor_stack( control : boolean, spare : Length ) : boolean {
   }
   const delta = replacement - base;
   // Dead slots must be empty; do not move dangling references into the new area.
-  for( let dead = top + ONE; dead <= limit; dead += ONE ){
-    mand( info_of( dead ) == 0 && value_of( dead ) == 0 );
+  if( check_de ){
+    for( let dead = top + ONE; dead <= limit; dead += ONE ){
+      mand( info_of( dead ) == 0 && value_of( dead ) == 0 );
+    }
   }
   // The physical stack owns its Cells, including live reference values.
   move_cells( base, replacement, used + 1 );
@@ -16994,8 +16996,8 @@ primitive( "queue.clear", primitive_queue_clear );
 // AbstractInox indexed mutation: ( index value receiver -- ).
 // One implementation for stack.put and array.put in every profile.
 function indexed_put( name : ConstText ){
-  if( TOS - ACTOR_data_stack < 3 * ONE
-      || !is_a_reference( TOS ) || type_of( TOS - 2 * ONE ) != type_integer ){
+  if( check_de && ( TOS - ACTOR_data_stack < 3 * ONE
+      || !is_a_reference( TOS ) || type_of( TOS - 2 * ONE ) != type_integer ) ){
     FATAL( S() + name + ": expected index, value and receiver" );
     return;
   }
@@ -17004,16 +17006,18 @@ function indexed_put( name : ConstText ){
   const index_cell = TOS - 2 * ONE;
   const outer = reference_of( array_cell );
   const length = stack_length( outer );
-  const capacity = stack_capacity( outer );
   let index = value_of( index_cell );
   if( index < 0 )index += length;
   // Actual capacity excludes BOTH area headers and the length Cell.
   // Allow append to an extensible array, including its initial zero capacity;
   // retain writes into already allocated slots, but do not invent sparse growth.
-  if( index < 0 || ( index >= capacity
-      && ( index != length || !stack_is_extended( outer ) ) ) ){
-    FATAL( S() + name + ", index out of range" );
-    return;
+  if( check_de ){
+    const capacity = stack_capacity( outer );
+    if( index < 0 || ( index >= capacity
+        && ( index != length || !stack_is_extended( outer ) ) ) ){
+      FATAL( S() + name + ", index out of range" );
+      return;
+    }
   }
   // Existing shared growth/move logic retains the forwarding object's identity.
   stack_put( outer, index, value_cell );
@@ -17043,7 +17047,7 @@ function primitive_array_get(){
   if( index < 0 ){
     index += array_length;
   }
-  if( index < 0 || index >= array_length ){
+  if( check_de && ( index < 0 || index >= array_length ) ){
     FATAL( "array.get, index out of range" );
     return;
   }
@@ -24035,7 +24039,7 @@ function primitive_run_at_method(){
   // Compiler-internal protocol: args... receiver path-tag... method-tag count.
   // An explicit count avoids confusing a member named "it" with the receiver.
   const count = pop_integer();
-  if( count < 1 || count >= TOS - ACTOR_data_stack ){
+  if( check_de && ( count < 1 || count >= TOS - ACTOR_data_stack ) ){
     FATAL( "run-@method: missing receiver or method" );
     return;
   }
@@ -24044,7 +24048,7 @@ function primitive_run_at_method(){
   let ii = target + ONE;
   while( ii < top ){
     const member = eat_tag( ii );
-    if( !is_a_reference( target ) ){
+    if( check_de && !is_a_reference( target ) ){
       FATAL( "run-@method: path target is not an object" );
       return;
     }
