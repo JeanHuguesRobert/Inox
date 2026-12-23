@@ -6708,10 +6708,11 @@ function stack_peek( stk : Area ) : Cell {
 
 
 function stack_duplicate( stk : Area ) : Cell {
-// Duplicate the top of a stack
-  const c = stack_peek( stk );
-  stack_push_copy( stk, c );
-  return c;
+// Duplicate the top after extending, since extension can relocate the payload.
+  stack_extend( stk, stack_length( stk ) + 1 );
+  const top = stack_peek( stk );
+  copy_cell( top - ONE, top );
+  return top - ONE;
 }
 
 
@@ -16375,7 +16376,19 @@ primitive( "stack.capacity", primitive_stack_capacity );
  */
 
 function primitive_stack_duplicate(){
-  stack_duplicate( pop_reference() );
+  const target = reference_of( TOS );
+  const length = stack_length( target );
+  if( check_de && length == 0 ){
+    FATAL( "stack.duplicate, empty stack" );
+    return;
+  }
+  // A fixed-capacity collection cannot satisfy a growth request.
+  if( !stack_is_extended( target ) && length >= stack_capacity( target ) ){
+    FATAL( "Can't extend a non extensible stack" );
+    return;
+  }
+  stack_duplicate( target );
+  drop();
 }
 primitive( "stack.duplicate", primitive_stack_duplicate );
 
@@ -16385,7 +16398,17 @@ primitive( "stack.duplicate", primitive_stack_duplicate );
  */
 
 function primitive_stack_top(){
-  stack_duplicate( pop_reference() );
+  const target = dereference_top();
+  const length = value_of( target );
+  if( check_de && length == 0 ){
+    FATAL( "stack.top, empty stack" );
+    return;
+  }
+  // Copy the result before releasing the receiver, which may be its last owner.
+  const receiver = reference_of( TOS );
+  reset( TOS );
+  copy_cell( target + length * ONE, TOS );
+  release_area_reference( receiver );
 }
 primitive( "stack.top", primitive_stack_top );
 
@@ -16395,7 +16418,8 @@ primitive( "stack.top", primitive_stack_top );
  */
 
 function primitive_stack_clear(){
-  stack_clear( pop_reference() );
+  stack_clear( reference_of( TOS ) );
+  drop();
 }
 primitive( "stack.clear", primitive_stack_clear );
 
