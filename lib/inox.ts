@@ -16413,16 +16413,15 @@ primitive( "stack.clear", primitive_stack_clear );
  */
 
 function primitive_stack_swap(){
-  let target = pop_reference();
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
+  const target = dereference_top();
   const length = value_of( target );
-  if( length < 2 ){
+  if( check_de && length < 2 ){
     FATAL( "stack.swap, stack too short" );
     return;
   }
-  swap_cell( target, target - 1 * ONE );
+  const top = target + length * ONE;
+  swap_cell( top, top - ONE );
+  drop();
 }
 primitive( "stack.swap", primitive_stack_swap );
 
@@ -16432,13 +16431,13 @@ primitive( "stack.swap", primitive_stack_swap );
  */
 
 function primitive_stack_swap_nice(){
-  let target = pop_reference();
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
+  const target = dereference_top();
   const length = value_of( target );
-  if( length < 2 )return;
-  swap_cell( target, target - 1 * ONE );
+  if( length >= 2 ){
+    const top = target + length * ONE;
+    swap_cell( top, top - ONE );
+  }
+  drop();
 }
 primitive( "stack.swap-nice", primitive_stack_swap_nice );
 
