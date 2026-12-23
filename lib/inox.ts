@@ -8550,8 +8550,10 @@ function pop_ip(){
 // in de path) and type_verb (frames pushed by call()/defer() helpers for
 // internal run-with-*, run-with-it, etc). The value always holds the return
 // IP address.
-  const t = type_of( CSP );
-  check_de&&mand( t == type_ip || t == type_verb );
+  if( check_de ){
+    const t = type_of( CSP );
+    mand( t == type_ip || t == type_verb );
+  }
   IP = eat_raw_value( CSP );
   CSP -= ONE;
 }
@@ -9637,16 +9639,6 @@ primitive( "a-primitive?", primitive_is_a_primitive );
  *  return - jump to return address
  */
 
-// 2026-12-12 — GPT-6.2 under JHR, #5/#33.
-// Keep tag initialization at its original location, after the VM has booted.
-//c/ extern Tag tag_forget_it;
-//c/ extern Tag tag_forget_locals;
-//c/ extern Tag tag_forget_parameters;
-//c/ extern Tag tag_forget_control;
-//c/ void primitive_forget_it( void );
-//c/ void primitive_forget_locals( void );
-//c/ void primitive_forget_parameters( void );
-//c/ void primitive_forget_control( void );
 //c/ static boolean reserve_actor_stack( boolean, Length );
 //c/ void primitive_vm_raise( void );
 
@@ -9661,33 +9653,8 @@ function primitive_return(){
   );
 // #2026: Old code was:
 //   debugger;
-  // Unwind any pending with/it/params/control frames (pushed by run-with-*
-  // or make_local_it) before the final pop_ip. Direct pop would eat a local
-  // cell (type != verb/ip) instead of the return frame, leading to
-  // "Invalid return, not a verb", bad CSP, "non extensible stack" during
-  // parse, etc. This was triggered by "return" inside class{ redef branch
-  // (which has active "with parameters"), and by "return-if" inside
-  // it-method bodies (which set up "it").
-  // Drain *all* pending on this return (each forget prim does its own pop_ip
-  // of its paired frame, which may expose another forget for an outer scope).
-  while( type_of( CSP ) == type_verb ){
-    const n = name_of( CSP );
-    if( n == tag_forget_it ){
-      primitive_forget_it();
-      return;
-    }else if( n == tag_forget_locals ){
-      primitive_forget_locals();
-      return;
-    }else if( n == tag_forget_parameters ){
-      primitive_forget_parameters();
-      return;
-    }else if( n == tag_forget_control ){
-      primitive_forget_control();
-      return;
-    }else{
-      break;
-    }
-  }
+  // The control Cell contains the next instruction address, including
+  // deferred cleanup definitions. Dispatch it like every other continuation.
   pop_ip();
   // ToDo: detect special cases, including:
   // - spaggethi stacks, see https://wiki.c2.com/?SpaghettiStack
@@ -9723,29 +9690,7 @@ primitive( "return", primitive_return );
  */
 
 function primitive_return_if(){
-  if( pop_boolean() ){
-// #2026: This was added in 2026:
-    // see primitive_return for explanation of the unwind
-    while( type_of( CSP ) == type_verb ){
-      const n = name_of( CSP );
-      if( n == tag_forget_it ){
-        primitive_forget_it();
-        return;
-      }else if( n == tag_forget_locals ){
-        primitive_forget_locals();
-        return;
-      }else if( n == tag_forget_parameters ){
-        primitive_forget_parameters();
-        return;
-      }else if( n == tag_forget_control ){
-        primitive_forget_control();
-        return;
-      }else{
-        break;
-      }
-    }
-    pop_ip();
-  }
+  if( pop_boolean() )primitive_return();
 }
 primitive( "return-if", primitive_return_if );
 
@@ -9755,29 +9700,7 @@ primitive( "return-if", primitive_return_if );
  */
 
 function primitive_return_unless(){
-  if( ! pop_boolean() ){
-// #2026: This was added in 2026:
-    // see primitive_return for explanation of the unwind
-    while( type_of( CSP ) == type_verb ){
-      const n = name_of( CSP );
-      if( n == tag_forget_it ){
-        primitive_forget_it();
-        return;
-      }else if( n == tag_forget_locals ){
-        primitive_forget_locals();
-        return;
-      }else if( n == tag_forget_parameters ){
-        primitive_forget_parameters();
-        return;
-      }else if( n == tag_forget_control ){
-        primitive_forget_control();
-        return;
-      }else{
-        break;
-      }
-    }
-    pop_ip();
-  }
+  if( ! pop_boolean() )primitive_return();
 }
 // #2026: Old code was:
 // primitive( "return-unless", primitive_return_if );
@@ -18703,35 +18626,9 @@ function run(){
 
   if( step_de && ( n != 0 ) ) debugger;
 
-// #2026: Old code was:
-//         // Special "next" code, 0x0000, is a jump to the return address
-        // Special "next" code, 0x0000, is a jump to the return address.
-        // On normal end-of-word we must also drain any pending forget-*
-        // defer frames (with-params, it, locals, control) that were pushed
-        // above the return frame for the scope, exactly like explicit
-        // "return"/"return-if"/"return-unless" do. Otherwise param cells
-        // stay on CSP, TOS adjustments from run-with-* are not compensated,
-        // and later pops (e.g. pop_block for if/then in class makers or
-        // it-methods) underflow or see garbage -> assert or FATAL.
+        // A return transfers control to the address stored in the frame.
+        // Cleanup definitions use the same continuation protocol.
         if( i == 0x0000 ){
-// #2026: This was added in 2026:
-          if( type_of( CSP ) == type_verb ){
-            const n = name_of( CSP );
-            if( n == tag_forget_it ){
-              primitive_forget_it();
-              continue;
-            }else if( n == tag_forget_locals ){
-              primitive_forget_locals();
-              continue;
-            }else if( n == tag_forget_parameters ){
-              primitive_forget_parameters();
-              continue;
-            }else if( n == tag_forget_control ){
-              primitive_forget_control();
-              continue;
-            }
-            // else: normal return frame (verb), fall through to pop it
-          }
           if( check_de ){
 // #2026: Old code was:
 //             if( type_of( CSP ) == type_ip ){

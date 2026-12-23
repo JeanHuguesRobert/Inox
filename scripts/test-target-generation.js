@@ -29,14 +29,15 @@ try{
  assert.match(cpp,/void primitive_halt_actor\( void \)\{ IP = 0; \}/);
  assert.match(cpp,/for\( i32 frame = CSP; frame > target; frame -= ONE \)/);
  assert.match(cpp,/for\( i32 dead = top \+ ONE; dead <= limit; dead \+= ONE \)/);
- // #5/#33: forward declarations precede the consumers without moving tag registration.
+ // #42: return follows the stored continuation address, not its name.
  const ret=cpp.indexOf('void primitive_return( void ){');
  assert.ok(ret>0);
+ const retBody=cpp.slice(ret,cpp.indexOf('\n}',ret));
+ assert.ok(retBody.includes('pop_ip();'));
  for(const tag of ['forget_it','forget_locals','forget_parameters','forget_control']){
-   const decl=cpp.indexOf('extern Tag tag_'+tag+';');
    const init=cpp.indexOf('Tag tag_'+tag+' = tag(');
-   assert.ok(decl>=0 && decl<ret && init>ret,tag);
-   assert.ok(cpp.indexOf('void primitive_'+tag+'( void );')<ret && cpp.includes('void primitive_'+tag+'( void );'),tag);
+   assert.ok(init>ret,tag);
+   assert.ok(!retBody.includes('tag_'+tag) && !retBody.includes('primitive_'+tag+'('),tag);
  }
  assert.ok(cpp.includes('static boolean reserve_actor_stack( boolean, Length );'));
  assert.ok(cpp.includes('boolean control, Length spare'));
