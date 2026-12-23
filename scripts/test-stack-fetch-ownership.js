@@ -79,6 +79,33 @@ try{
     require(is_a_reference(TOS)&&reference_of(TOS)==nested_result,"nice sole owner returns nested reference");
     require(area_ref_count(nested_result)==1,"nice nested result owns exactly one reference");
     drop();
+    // Consuming stack.pop/drop/drop-nice must release the receiver.
+    for(int op=0;op<3;op++){
+      for(int shared=0;shared<2;shared++){
+        Area a=stack_preallocate(1), child=stack_preallocate(1);
+        Cell item=allocate_cell();
+        set(item,type_reference,tag_stack,child);stack_push(a,item);cell_free(item);
+        if(shared)area_lock(a);
+        push_reference(a);
+        if(op==0){
+          primitive_stack_pop();
+          require(TOS==base+ONE&&reference_of(TOS)==child,"stack.pop result");
+          require(area_ref_count(child)==1,"stack.pop child ownership");
+          drop();
+        }else if(op==1)primitive_stack_drop();
+        else primitive_stack_drop_nice();
+        require(TOS==base,"stack pop/drop stack effect");
+        if(shared){
+          require(area_ref_count(a)==1&&stack_length(a)==0,"stack pop/drop consumes receiver");
+          release_area_reference(a);
+        }else require(info_of(a)==0,"stack pop/drop destroys sole receiver");
+      }
+    }
+    Area empty_drop=stack_preallocate(1);
+    area_lock(empty_drop);push_reference(empty_drop);
+    primitive_stack_drop_nice();
+    require(TOS==base&&area_ref_count(empty_drop)==1,"nice empty drop releases receiver");
+    release_area_reference(empty_drop);
     // object.@ has the same lifetime obligation with a sole owner.
     Area obj=allocate_area(tag_stack,2*size_of_cell);
     set(obj,type_integer,tag_stack,2);

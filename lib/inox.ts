@@ -16342,18 +16342,19 @@ primitive( "object.!", primitive_object_set );
  */
 
 function primitive_stack_pop(){
-  let target = pop_reference();
-  // Auto dereference
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
+  const target = dereference_top();
   const length = value_of( target );
-  if( length == 0 ){
+  if( check_de && length == 0 ){
     FATAL( "stack.pop, empty stack" );
     return;
   }
-  move_cell( target + length * ONE, push() );
+  // Transfer ownership of the receiver to a local, then replace its
+  // Cell with the moved result. Release the receiver only after the move.
+  const receiver = reference_of( TOS );
+  reset( TOS );
+  raw_move_cell( target + length * ONE, TOS );
   set_value( target, length - 1 );
+  release_area_reference( receiver );
 }
 primitive( "stack.pop", primitive_stack_pop );
 
@@ -16385,17 +16386,15 @@ primitive( "stack.push", primitive_stack_push );
  */
 
 function primitive_stack_drop(){
-  let target = pop_reference();
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
+  const target = dereference_top();
   const length = value_of( target );
-  if( length == 0 ){
+  if( check_de && length == 0 ){
     FATAL( "stack.drop, empty stack" );
     return;
   }
   clear( target + length * ONE );
   set_value( target, length - 1 );
+  drop();
 }
 primitive( "stack.drop", primitive_stack_drop );
 
@@ -16405,15 +16404,13 @@ primitive( "stack.drop", primitive_stack_drop );
  */
 
 function primitive_stack_drop_nice(){
-  // Pop a value from the stack of an object, no error if stack is empty
-  let target = pop_reference();
-  if( type_of( target ) == type_reference ){
-    target = reference_of( target );
-  }
+  const target = dereference_top();
   const length = value_of( target );
-  if( length == 0 )return;
-  clear( target + length * ONE );
-  set_value( target, length - 1 );
+  if( length != 0 ){
+    clear( target + length * ONE );
+    set_value( target, length - 1 );
+  }
+  drop();
 }
 primitive( "stack.drop-nice", primitive_stack_drop_nice );
 
