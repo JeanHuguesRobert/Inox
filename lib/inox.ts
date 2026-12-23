@@ -1546,7 +1546,7 @@ static Index range_get_high(  Cell c  );
 static void range_set_binding(  Cell c, Value binding  );
 static Value range_get_binding(  Cell c  );
 static Length range_length(  Cell c  );
-static void range_free(  Cell c  );
+static void range_free(  Area range  );
 static boolean range_is_bound(  Cell c  );
 static boolean range_is_free(  Cell c  );
 static void range_textify_into(  Cell object, Cell dest  );
@@ -5959,14 +5959,11 @@ function clear_unshared_area( area : Area ){
   // To keep the "destructor" logic, some flag would have to be set
   // to mark the area as being an area that needs that logic.
 
-  // A box's class is in the area header, not its payload Cell type.
-  if( area_tag( area ) == tag_box ){
-    box_free( area );
-    return;
-  }
-  const class_tag = type_of( area );
-
-  switch( class_tag ){
+  // Dispatch on the class of the allocation, never on its payload.
+  switch( area_tag( area ) ){
+    case tag_box:
+      box_free( area );
+      break;
     case tag_text:
       text_free( area );
       break;
@@ -7611,6 +7608,7 @@ function proxy_free( proxy : Area ){
   alloc_de&&mand( area_is_busy( proxy ) );
   // ToDo: should call proxy.when_last_referenced()
   /**/ all_proxied_objects_by_id.delete( proxy );
+  object_free( proxy );
 }
 
 
@@ -11342,14 +11340,14 @@ function range_length( c : Cell ) : Length {
 }
 
 
-function range_free( c : Cell ){
-  const range = value_of( c );
+function range_free( range : Area ){
+  // The binding is stored as an integer address but owns one reference.
   const binding = range_get_binding( range );
+  range_set_binding( range, 0 );
   if( binding != 0 ){
-    area_free( binding );
+    release_area_reference( binding );
   }
-  area_free( range );
-  reset( c );
+  object_free( range );
 }
 
 
