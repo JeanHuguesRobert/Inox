@@ -16916,28 +16916,26 @@ function primitive_array_remove(){
   const array = dereference_top();
   const nth_cell = TOS - ONE;
   check_de&&mand_integer( nth_cell );
-  const nth = value_of( nth_cell );
-  reset( nth_cell );
   const array_length = value_of( array );
-  // Handle negative indices
-  let index = nth;
-  if( index < 0 ){
-    index += array_length;
-  }
-  if( check_de && index >= array_length ){
+  let index = value_of( nth_cell );
+  if( index < 0 )index += array_length;
+  if( check_de && ( index < 0 || index >= array_length ) ){
     FATAL( "array.remove, index out of range" );
     return;
   }
-  // Shift elements
+  // Release the removed element, including when it is the last one.
+  // The hole then moves right, so no additional reference copies are needed.
+  clear( array + ( index + 1 ) * ONE );
   let ii;
   for( ii = index ; ii < array_length - 1 ; ii++ ){
-    move_cell( array + ( ii + 2 ) * ONE, array + ( ii + 1 ) * ONE );
+    raw_move_cell( array + ( ii + 2 ) * ONE, array + ( ii + 1 ) * ONE );
   }
-  // Update length
   set_value( array, array_length - 1 );
   clear_top();
+  reset( nth_cell );
   TOS -= 2 * ONE;
 }
+primitive( "array.remove", primitive_array_remove );
 
 
 /*
