@@ -8577,43 +8577,25 @@ function raw_drop(){
 }
 
 
-function drop_control(){
-// #2026: This was added in 2026:
-  /**/ if( run_de && CSP <= ACTOR_control_stack ){
-  /**/     try { console.error( "DIAG: drop_control() CSP low/under, CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
-  /**/ }
+// A normal pop requires a live Cell above the stack base. Recovery
+// clearing uses its own bounded loop and never pops the base.
+function drop_control() : boolean {
   if( CSP <= ACTOR_control_stack ){
-    // Clamp to prevent underflow into area headers (_dynsz cells etc) during
-    // error recovery clears (FATAL, bootstrap missing-verb handlers) or end-of-script
-    // when param/scope/with frames from "to" defs or the final make.task stub call
-    // (with its 3 > formals -> parameters frame) are still on CSP. Raw drop would
-    // land CSP on the memory cell immediately below the control base, which has
-    // name=_dynsz (allocator size header), leading to "name=_dynsz" in asserts,
-    // garbage on pop as bool, control underflow in dump, etc.
-    CSP = ACTOR_control_stack;
-    return;
+    return FATAL( "control stack underflow" );
   }
-// Drop the top of the control stack
   clear( CSP );
   CSP -= ONE;
+  return true;
 }
 
 
-function raw_drop_control(){
-// #2026: This was added in 2026:
-  /**/ if( run_de && CSP <= ACTOR_control_stack ){
-  /**/     try { console.error( "DIAG: raw_drop_control() CSP low/under, CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) ); } catch(e){}
-  /**/ }
+function raw_drop_control() : boolean {
   if( CSP <= ACTOR_control_stack ){
-    // Clamp (see drop_control for rationale: prevents hitting _dynsz header cells
-    // below control base during recovery clears while frames from l9 prereqs or
-    // stub calls with parameters/scope are active).
-    CSP = ACTOR_control_stack;
-    return;
+    return FATAL( "control stack underflow" );
   }
-// Drop the top of the control stack, assuming it is not a reference
   reset( CSP );
   CSP -= ONE;
+  return true;
 }
 
 
@@ -12787,7 +12769,7 @@ primitive( "loop", primitive_loop );
 function lookup_sentinel( csp : Cell, tag : Tag ) : Cell {
   let next_csp = csp - ONE;
   // Drop anything until sentinel
-  while( next_csp >= ACTOR_control_stack ){
+  while( next_csp > ACTOR_control_stack ){
     // ToDo: test type against Act boundary
     if( name_of( next_csp ) == tag )return next_csp;
     next_csp -= ONE;
@@ -12814,6 +12796,10 @@ const tag_jump_pending = tag( "nonlocal-pending-jump" );
 const tag_jump_resume = tag( "nonlocal-resume-jump" );
 
 function jump_to_control_sentinel( target : Cell ){
+  if( target <= ACTOR_control_stack || target > CSP ){
+    FATAL( "invalid nonlocal jump target" );
+    return;
+  }
   for( let frame = CSP; frame > target; frame -= ONE ){
     if( name_of( frame ) != tag_on_return || type_of( frame ) != type_verb ){
       continue;
@@ -12833,7 +12819,7 @@ function jump_to_control_sentinel( target : Cell ){
 function primitive_resume_nonlocal_jump(){
   check_de&&mand_named( CSP, tag_jump_pending );
   const target = get_integer( CSP );
-  raw_drop_control();
+  if( ! raw_drop_control() )return;
   jump_to_control_sentinel( target );
 }
 primitive( "nonlocal-resume-jump", primitive_resume_nonlocal_jump );
@@ -15327,17 +15313,14 @@ primitive( "with?", primitive_is_with );
 const tag_rest  = tag( "rest" );
 
 function primitive_forget_parameters(){
-  // 2026-11-26: GPT-6 under Jean Hugues Noel Robert's direction.
-  // The stack base is clamped by drop_control(), so "< base" cannot
-  // detect a missing sentinel. Keep this diagnostic in checked mode.
-  while( ! is_with( CSP ) ){
-    if( check_de && CSP <= ACTOR_control_stack ){
-      FATAL( "/with sentinel out of reach" );
-      return;
-    }
+  while( CSP > ACTOR_control_stack && ! is_with( CSP ) ){
     drop_control();
   }
-  raw_drop_control();
+  if( CSP <= ACTOR_control_stack ){
+    FATAL( "/with sentinel out of reach" );
+    return;
+  }
+  if( ! raw_drop_control() )return;
   pop_ip();
 }
 
@@ -17895,12 +17878,12 @@ primitive( "range.over", primitive_range_over );
 
 function primitive_forget_control(){
   const n = pop_tag();
-  while( name_of( CSP ) != n ){
+  while( CSP > ACTOR_control_stack && name_of( CSP ) != n ){
     drop_control();
-    if( CSP < ACTOR_control_stack ){
-      FATAL( "forget-control, missing " + tag_as_text( n ) );
-      return;
-    }
+  }
+  if( CSP <= ACTOR_control_stack ){
+    FATAL( "forget-control, missing " + tag_as_text( n ) );
+    return;
   }
   drop_control();
 }
@@ -17916,12 +17899,12 @@ primitive( "forget-control", primitive_forget_control );
 
 function primitive_forget_locals(){
 // Return after a clear down to the with local variable sentinel included
-  while( ! is_with( CSP ) ){
+  while( CSP > ACTOR_control_stack && ! is_with( CSP ) ){
     drop_control();
-    if( CSP < ACTOR_control_stack ){
-      FATAL( "forget-locals, /with is missing" );
-      return;
-    }
+  }
+  if( CSP <= ACTOR_control_stack ){
+    FATAL( "forget-locals, /with is missing" );
+    return;
   }
   pop_ip();
 }
@@ -17962,17 +17945,14 @@ const tag_run_with_it = tag( "run-with-it" );
 
 function primitive_forget_it(){
 // Return after a clear down to the 'it' local variable included
-  while( name_of( CSP ) != tag_it ){
-    if( stack_de || run_de || step_de ){
-      bug( "forget-it, " + tag_as_text( name_of( CSP ) ) );
-    }
+  while( CSP > ACTOR_control_stack && name_of( CSP ) != tag_it ){
     drop_control();
-    if( check_de && CSP < ACTOR_control_stack ){
-      FATAL( "forget-it, 'it' is missing" );
-      return;
-    }
   }
-  drop_control();
+  if( CSP <= ACTOR_control_stack ){
+    FATAL( "forget-it, 'it' is missing" );
+    return;
+  }
+  if( ! drop_control() )return;
   pop_ip();
 }
 primitive( "forget-it", primitive_forget_it );
@@ -19511,7 +19491,7 @@ let destructor_definition = 0;
 
 function primitive_destructor(){
   // Pop then value to clear and clear it, then pop the return address
-  drop_control();
+  if( ! drop_control() )return;
   pop_ip();
 }
 primitive( "destructor", primitive_destructor );
@@ -19580,7 +19560,7 @@ function primitive_scope_close(){
       break;
     }
     // Check limit
-    if( check_de && CSP <= ACTOR_control_stack ){
+    if( CSP <= ACTOR_control_stack ){
       FATAL( "Missing scope open sentinel" );
       return;
     }
@@ -19589,7 +19569,7 @@ function primitive_scope_close(){
   // Pop the scope-open sentinel and then the return address
   check_de&&mand_named( CSP, tag_scope_open );
   check_de&&mand_tag( CSP );
-  raw_drop_control();
+  if( ! raw_drop_control() )return;
   pop_ip();
 // #2026: This was added in 2026:
   /**/ if( run_de ){
@@ -19658,11 +19638,11 @@ primitive( "run-guarded", primitive_run_guarded );
 
 function primitive_guard_success(){
   check_de&&mand_named( CSP, tag_guard_body );
-  drop_control();
+  if( ! drop_control() )return;
   check_de&&mand_named( CSP, tag_guard_handler );
-  drop_control();
+  if( ! drop_control() )return;
   check_de&&mand_named( CSP, tag_guard_top );
-  raw_drop_control();
+  if( ! raw_drop_control() )return;
   check_de&&mand_named( CSP, tag_guard_return );
   pop_ip();
 }
@@ -19670,7 +19650,7 @@ primitive( "guard-success-primitive", primitive_guard_success );
 
 function primitive_guard_catch_finish(){
   check_de&&mand_named( CSP, tag_guard_handler );
-  drop_control();
+  if( ! drop_control() )return;
   check_de&&mand_named( CSP, tag_guard_return );
   pop_ip();
 }
