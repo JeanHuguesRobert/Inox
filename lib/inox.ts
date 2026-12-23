@@ -8580,7 +8580,7 @@ function raw_drop(){
 // A normal pop requires a live Cell above the stack base. Recovery
 // clearing uses its own bounded loop and never pops the base.
 function drop_control() : boolean {
-  if( CSP <= ACTOR_control_stack ){
+  if( check_de && CSP <= ACTOR_control_stack ){
     return FATAL( "control stack underflow" );
   }
   clear( CSP );
@@ -8590,7 +8590,7 @@ function drop_control() : boolean {
 
 
 function raw_drop_control() : boolean {
-  if( CSP <= ACTOR_control_stack ){
+  if( check_de && CSP <= ACTOR_control_stack ){
     return FATAL( "control stack underflow" );
   }
   reset( CSP );
@@ -12634,6 +12634,10 @@ primitive( ">control", primitive_to_control );
 const tag_from_control = tag( "control>" );
 
 function primitive_from_control(){
+  if( check_de && CSP <= ACTOR_control_stack ){
+    FATAL( "control stack underflow" );
+    return;
+  }
   // R> in Forth
   move_cell( CSP, push() );
   CSP -= ONE;
@@ -12646,6 +12650,10 @@ primitive( "control>", primitive_from_control );
  */
 
 function primitive_fetch_control(){
+  if( check_de && CSP <= ACTOR_control_stack ){
+    FATAL( "control stack underflow" );
+    return;
+  }
   // R@ in Forth
   copy_cell( CSP, push() );
 }
@@ -12796,7 +12804,7 @@ const tag_jump_pending = tag( "nonlocal-pending-jump" );
 const tag_jump_resume = tag( "nonlocal-resume-jump" );
 
 function jump_to_control_sentinel( target : Cell ){
-  if( target <= ACTOR_control_stack || target > CSP ){
+  if( check_de && ( target <= ACTOR_control_stack || target > CSP ) ){
     FATAL( "invalid nonlocal jump target" );
     return;
   }
@@ -15313,12 +15321,12 @@ primitive( "with?", primitive_is_with );
 const tag_rest  = tag( "rest" );
 
 function primitive_forget_parameters(){
-  while( CSP > ACTOR_control_stack && ! is_with( CSP ) ){
+  while( ! is_with( CSP ) ){
+    if( check_de && CSP <= ACTOR_control_stack ){
+      FATAL( "/with sentinel out of reach" );
+      return;
+    }
     drop_control();
-  }
-  if( CSP <= ACTOR_control_stack ){
-    FATAL( "/with sentinel out of reach" );
-    return;
   }
   if( ! raw_drop_control() )return;
   pop_ip();
@@ -15341,21 +15349,33 @@ let forget_parameters_definition = 0;
 function primitive_run_with_parameters(){
 // Create local variables for a block: actuals with a/ b/ { ... } run-with-parameters.
 // 2026-11-26: GPT-6 under Jean Hugues Noel Robert's direction.
-// Validate only in checked mode; never build a partial frame.
-  const block = pop_block();
-  let sentinel_tos = TOS;
+// Checked execution validates the frame before consuming arguments.
+  // Fast execution assumes the tested frame contract, without repeating
+  // programmer-error checks in this hot path.
+  if( check_de && TOS <= ACTOR_data_stack ){
+    FATAL( "run-with-parameters, missing block" );
+    return;
+  }
+  let sentinel_tos = TOS - ONE;
   let count = 0;
   while( ! is_with( sentinel_tos ) ){
-    if( check_de ){
-      mand( sentinel_tos > ACTOR_data_stack );
-      mand_tag( sentinel_tos );
+    if( check_de && sentinel_tos <= ACTOR_data_stack ){
+      FATAL( "run-with-parameters, missing /with sentinel" );
+      return;
     }
-    // ToDo: /rest parameter should make a list of remaining arguments.
+    if( check_de && type_of( sentinel_tos ) != type_tag ){
+      FATAL( "run-with-parameters, expected formal tag" );
+      return;
+    }
     count++;
     sentinel_tos -= ONE;
   }
   let source_argument_cell = sentinel_tos - count * ONE;
-  check_de&&mand( source_argument_cell > ACTOR_data_stack );
+  if( check_de && source_argument_cell <= ACTOR_data_stack ){
+    FATAL( "run-with-parameters, insufficient arguments" );
+    return;
+  }
+  const block = pop_block();
   if( ! reserve_actor_stack( true, actor_stack_batch_spare + count + 3 ) )return;
 
   call( tag_run_with_parameters, block );
@@ -17878,12 +17898,12 @@ primitive( "range.over", primitive_range_over );
 
 function primitive_forget_control(){
   const n = pop_tag();
-  while( CSP > ACTOR_control_stack && name_of( CSP ) != n ){
+  while( name_of( CSP ) != n ){
+    if( check_de && CSP <= ACTOR_control_stack ){
+      FATAL( "forget-control, missing " + tag_as_text( n ) );
+      return;
+    }
     drop_control();
-  }
-  if( CSP <= ACTOR_control_stack ){
-    FATAL( "forget-control, missing " + tag_as_text( n ) );
-    return;
   }
   drop_control();
 }
@@ -17899,12 +17919,12 @@ primitive( "forget-control", primitive_forget_control );
 
 function primitive_forget_locals(){
 // Return after a clear down to the with local variable sentinel included
-  while( CSP > ACTOR_control_stack && ! is_with( CSP ) ){
+  while( ! is_with( CSP ) ){
+    if( check_de && CSP <= ACTOR_control_stack ){
+      FATAL( "forget-locals, /with is missing" );
+      return;
+    }
     drop_control();
-  }
-  if( CSP <= ACTOR_control_stack ){
-    FATAL( "forget-locals, /with is missing" );
-    return;
   }
   pop_ip();
 }
@@ -17945,12 +17965,12 @@ const tag_run_with_it = tag( "run-with-it" );
 
 function primitive_forget_it(){
 // Return after a clear down to the 'it' local variable included
-  while( CSP > ACTOR_control_stack && name_of( CSP ) != tag_it ){
+  while( name_of( CSP ) != tag_it ){
+    if( check_de && CSP <= ACTOR_control_stack ){
+      FATAL( "forget-it, 'it' is missing" );
+      return;
+    }
     drop_control();
-  }
-  if( CSP <= ACTOR_control_stack ){
-    FATAL( "forget-it, 'it' is missing" );
-    return;
   }
   if( ! drop_control() )return;
   pop_ip();
@@ -19560,7 +19580,7 @@ function primitive_scope_close(){
       break;
     }
     // Check limit
-    if( CSP <= ACTOR_control_stack ){
+    if( check_de && CSP <= ACTOR_control_stack ){
       FATAL( "Missing scope open sentinel" );
       return;
     }

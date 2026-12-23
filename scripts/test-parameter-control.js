@@ -32,7 +32,7 @@ for(const mode of ['0','1']){
  assert.equal(transition.status,0);assert.equal(transition.output,'NFN');passed++;
  for(const prefix of ['', 'true fast! drop false fast! drop ']){
   const r=invoke('to p '+prefix+'7 with /a /b /{ "BODY" out } "AFTER" out. p',mode);
-  assert.notEqual(r.status,0);assert.match(r.output+r.stderr,/Assert failure/);assert.doesNotMatch(r.output,/BODY|AFTER/);passed++;
+  assert.notEqual(r.status,0);assert.match(r.output+r.stderr,/FATAL: run-with-parameters, insufficient arguments/);assert.doesNotMatch(r.output,/BODY|AFTER/);passed++;
  }
 }
 console.log('Parameter frames and optional checks: '+passed+'/'+passed);

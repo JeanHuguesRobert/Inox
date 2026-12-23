@@ -357,6 +357,8 @@ Assertions are conditions to expect when things go normally, ie with no bugs. As
 
 Note: the verb `assert{` does not evaluate it's block argument when running in _fast mode_. Hence there is little overhead involved to keep lots of assertions even when the code is ready for production. Who knows, they may prove valuable later on when some maintenance error breaks something. It's like tests, but inline instead of in some independant test suite.
 
+**Fast execution contract (Principal clarification, 2026-12-23).** Fast mode is intended for code already tested in normal mode and known to run without runtime errors. It may assume the established preconditions and invariants: type, stack-boundary and missing-frame diagnostics belong to the optional checking domains, especially on hot paths. Native `INOX_FAST` should compile these checks out; dynamic `fast!` disables them where the build permits. Fast execution must preserve the observable semantics of valid computations, including reference ownership, real loop termination conditions, necessary stack growth and language-level exceptions. It need not diagnose invalid programs in the same way as checked execution. Qualification therefore checks erroneous inputs in normal mode and valid computations in both modes. A silent workaround that violates an invariant is not an optimization.
+
 The default definition of `assert{` uses the `inox-FATAL` primitive. However it uses it via an indirection by the `FATAL` verb so that the behaviour can be redefined freely by redefining that verb.
 
 
