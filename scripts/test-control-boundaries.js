@@ -14,11 +14,19 @@ const cases=[
   ['with /x { $x } run-with-parameters','run-with-parameters, insufficient arguments'],
   ['with 7 { 42 } run-with-parameters','run-with-parameters, expected formal tag'],
   ['run-with-parameters','run-with-parameters, missing block'],
+  ['to p parameters. p','parameters, missing /with sentinel'],
+  ['to p with /x parameters. p','parameters, insufficient arguments'],
+  ['to p with 7 parameters. p','parameters, expected formal tag'],
 ];
 const staticFast=process.argv.includes('--static-fast');
 const executable=process.argv.slice(2).find(a=>a!=='--static-fast');
 const executables=executable?[[executable,[]]]:[[process.execPath,['bin/inox.js']]];
 const valid=[
+  ['to p with /a /b parameters $a out $b out. 7 8 p 9 out','789'],
+  ['to p with /code /name parameters $code out $name out. 7 8 p 9 out','789'],
+  ['to p with parameters 7 out. p 9 out','79'],
+  ['to q with /a parameters $a out. to p with /a parameters $a out 8 q $a out. 7 p 9 out','7879'],
+  ['to p with /x parameters $x out return 8 out. 7 p 9 out','79'],
   ['7 8 with /a /b /{ $a out $b out } 9 out','789'],
   ['with /{ 7 out } 9 out','79'],
   ['7 with /a /{ $a out return 8 out } 9 out','79'],

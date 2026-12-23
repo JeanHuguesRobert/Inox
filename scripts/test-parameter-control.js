@@ -3,6 +3,15 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 const cases=[
+ ['verb parameters','to bind-pair with /a /b parameters $a out $b out. 7 8 bind-pair 9 out','789'],
+ ['renamed verb parameters','to bind-pair with /code /name parameters $code out $name out. 7 8 bind-pair 9 out','789'],
+ ['verb zero parameters','to bind-zero with parameters 7 out. bind-zero 9 out','79'],
+ ['verb single parameter','to bind-one with /x parameters $x out. 7 bind-one 9 out','79'],
+ ['verb lower data','to bind-pair with /a /b parameters $a $b +. 4 7 8 bind-pair + out','19'],
+ ['verb nested parameters','to inner-p with /a parameters $a out. to outer-p with /a parameters $a out 8 inner-p $a out. 7 outer-p 9 out','7879'],
+ ['verb early return','to bind-one with /x parameters $x out return 8 out. 7 bind-one 9 out','79'],
+ ['verb reference parameters','to bind-pair with /a /b parameters $a out $b out. "left" "right" bind-pair "!" out','leftright!'],
+ ['verb control depth','to bind-one with /x parameters $x drop. control-depth out "," out 7 bind-one control-depth out','2,2'],
  ['return address','7 8 with /a /b /{ $a out $b out } 9 out','789'],
  ['direct','7 8 with /left /right { $left out $right out } run-with-parameters 9 out','789'],
  ['zero','with /{ 7 out } 9 out','79'],
@@ -25,7 +34,10 @@ function invoke(source,mode){
 let passed=0;
 for(const mode of ['0','1']){
  for(const [name,body,expected] of cases)for(const fast of [false,true]){
-  const source='to p '+(fast?'true fast! drop ':'')+body+(fast?' false fast! drop':'')+'. p';
+  const parts=body.split(/(?<=\.) /);
+  const declarations=body.startsWith('to ')?parts.slice(0,-1).join(' '):'';
+  const computation=declarations?parts.at(-1):body;
+  const source=declarations+' to p '+(fast?'true fast! drop ':'')+computation+(fast?' false fast! drop':'')+'. p';
   const r=invoke(source,mode);assert.equal(r.status,0,mode+' '+name+' '+r.stderr);assert.equal(r.output,expected,mode+' '+name+' fast='+fast);passed++;
  }
  const transition=invoke('to p if: fast? then: { "F" out } else: { "N" out }; true fast! drop if: fast? then: { "F" out } else: { "N" out }; false fast! drop if: fast? then: { "F" out } else: { "N" out };. p',mode);

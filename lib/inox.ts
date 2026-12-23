@@ -15350,151 +15350,47 @@ primitive( "run-with-parameters", primitive_run_with_parameters );
  */
 
 function primitive_parameters(){
-  const top = TOS;
-// #2026: This was added in 2026:
-  // Injection for call time to 2-param meta words (class{ / it-method{ / extend-class{ )
-  // when the special /class{ /it-method{ syntax pushed only the actuals (name/class-name + code block)
-  // but not the with + formals that the parameters while expects at call time.
-  // Without this, the while pops the actuals as "names", nparams=2, the for pops 2 more from below (steal from
-  // outer payload data), causing the underflow in the class{ payload's ifs etc.
-  // We push the with + 3 formals on top of the actuals ( "class-name/" "name/" "code/" in order so that
-  // while pops code first (install "code"), name, class-name last; for pops code block first to "code" cell,
-  // name actual to "name" cell; then copy to "class-name" cell for class{ body that uses $class-name.
-  if( ! is_with( TOS ) ){
-    if( TOS > ACTOR_data_stack && is_block( TOS ) ){
-      const below = TOS - ONE;
-      if( below > ACTOR_data_stack && is_a_tag( below ) ){
-        // Guard against false trigger at def time of meta words (to class{ / to it-method{ etc)
-        // or other words that happen to have a block + tag on data when their "parameters"
-        // (from a normal "with f/ ..." in their def header, or inner) runs. At those times a
-        // payload block for the word being defined may be on TOS (or nearby), below a tag
-        // (name or formal), which would match the "block + tag" shape of a special call site.
-        // Injecting extra would double the with+formals, cause wrong nparams, extra defer at
-        // def time (leaving forget on CSP for later words' > / scope / make.local), data low,
-        // 0 :data-stack, _dynsz (area size header) cells reachable on CSP when underflow,
-        // garbage bools, asserts in scope/define-verb etc.
-        // At true special call site (metaclass/class{ <payload-block> or similar from parser
-        // sugar that bypasses emitting "with ... parameters" at call site), there is no "with"
-        // sentinel deeper on data yet; the actuals (class-name tag + code block) are the top 2.
-        // So scan a bit deeper: if we see a with already, this is normal with-decl parameters,
-        // skip injection. Only inject for the bypass/special case.
-        /**/ if( run_de ){
-          /**/ try { console.error( "DIAG: primitive_parameters see block+tag at TOS=" + C(TOS) + " below=" + C(below) + " has? scan start" ); } catch(e){}
-        /**/ }
-        let has_with_already = false;
-        for( let p = TOS - 2 * ONE; p > ACTOR_data_stack && p >= TOS - 20 * ONE; p -= ONE ){
-          if( is_with( p ) ){ has_with_already = true; break; }
-        }
-        /**/ if( run_de ){
-          /**/ try { console.error( "DIAG: primitive_parameters has_with_already=" + has_with_already + " TOS=" + C(TOS) + " CSP=" + C(CSP) + " cspname=" + tag_as_text(name_of(CSP)) ); } catch(e){}
-        /**/ }
-        if( ! has_with_already ){
-          // push with sentinel on data
-          push(); set( TOS, type_tag, tag_with, tag_with );
-          // push formals deeper "class-name/" , "name/" , "code/" top (while pops reverse: code first, name, class-name)
-          let f = tag( "class-name" );
-          push(); set( TOS, type_tag, f, f );
-          f = tag( "name" );
-          push(); set( TOS, type_tag, f, f );
-          f = tag( "code" );
-          push(); set( TOS, type_tag, f, f );
-          /**/ if( run_de ){
-            /**/ try { console.error( "DIAG: primitive_parameters DID INJECT with+formals, now TOS=" + C(TOS) ); } catch(e){}
-          /**/ }
-        }
-      }
+// actuals with formal-tags parameters: bind the current activation's
+// arguments and schedule the normal frame cleanup on return.
+// Formal names have no effect on the binding protocol.
+  let sentinel_tos = TOS;
+  let count = 0;
+  while( ! is_with( sentinel_tos ) ){
+    if( check_de && sentinel_tos <= ACTOR_data_stack ){
+      FATAL( "parameters, missing /with sentinel" );
+      return;
     }
+    if( check_de && type_of( sentinel_tos ) != type_tag ){
+      FATAL( "parameters, expected formal tag" );
+      return;
+    }
+    count++;
+    sentinel_tos -= ONE;
   }
-  // Bulk transfer of formals can consume more than an instruction quantum.
-  let formals = 0;
-  for( let p = TOS; p > ACTOR_data_stack && ! is_with( p ); p -= ONE )formals++;
-  if( ! reserve_actor_stack( true, formals + actor_stack_batch_spare + 2 ) )return;
-  // Push /with sentinel onto control stack
+  let source_argument_cell = sentinel_tos - count * ONE;
+  if( check_de && source_argument_cell <= ACTOR_data_stack ){
+    FATAL( "parameters, insufficient arguments" );
+    return;
+  }
+  if( ! reserve_actor_stack( true, actor_stack_batch_spare + count + 2 ) )return;
   CSP += ONE;
   set( CSP, type_tag, tag_with, tag_with );
-  // Push parameters onto control stack
-  const csp = CSP;
-  let name;
-  let nparams = 0;
-// #2026: This was added in 2026:
-  /**/ if( run_de ){
-    /**/ try { console.error( "DIAG: primitive_parameters about to push /with to CSP, TOS=" + C(TOS) + " CSP=" + C(CSP) ); } catch(e){}
-  /**/ }
-  while( true ){
-    // ToDo: optional default value for when argument is void
-    if( is_with( TOS ) ){
-      raw_drop();
-      break;
-    }
-// #2026: This was added in 2026:
-    if( TOS <= ACTOR_data_stack ){
-      break;  // tolerant
-    }
-    name = pop_tag();
+  reset( sentinel_tos );
+  // Preserve the historical parameters protocol: pop formals and actuals
+  // in reverse declaration order, using the tag's value as the local name.
+  let formal_parameter_cell = TOS;
+  source_argument_cell = sentinel_tos - ONE;
+  for( let ii = 0; ii < count; ii++ ){
+    const name = value_of( formal_parameter_cell );
+    reset( formal_parameter_cell );
     CSP += ONE;
-    set( CSP, type_void, name, 0 );
-    nparams++;
+    move_cell( source_argument_cell, CSP );
+    set_name( CSP, name );
+    formal_parameter_cell -= ONE;
+    source_argument_cell -= ONE;
   }
-// #2026: Old code was:
-//   // Now eat values from the data stack to initialize the parameters
-  /**/ if( run_de ){
-    /**/ try { console.error( "DIAG: primitive_parameters after while nparams=" + nparams + " CSP=" + C(CSP) + " name=" + tag_as_text( name_of(CSP) ) + " TOS=" + C(TOS) ); } catch(e){}
-  /**/ }
-  // Now eat values from the data stack to initialize the parameters.
-  // Refined compile-time detection for inner with decls (the remaining source
-  // of imbalances in task/class etc during initialize-classes).
-  // If this with's formals include "code" or "class-name", it is the top-level
-  // with for it-method{/class{/extend-class{ (the special /it-method{ syntax
-  // provides actual name+code block on data) -- eat the actuals and defer (call
-  // time for the meta word).
-  // Otherwise (e.g. "data-stack/ control-stack/" inside a setup-stacks/it-method
-  // body, "result/" inside join/it-method, "parent/ fork?/ spawn?/" inside a
-  // maker{ inside a class{ payload), this is compile-time execution of the with
-  // decl while parsing the *body* of a user-defined method/maker; no actual values
-  // for those params are provided yet (they come at call time of the defined
-  // method), so eating would steal the outer class{ payload's data (code block
-  // or previous lines), causing the underflow in the class{ 's own ifs (the
-  // verb.exist? ifs etc in the class{ definition code), "0 :data-stack" sentinels,
-  // DIRTY, bad eqs, IP 0, alloc recursion.
-  // The maker's with has no "code", correctly treated as compile for its body
-  // (eat skipped).
-  let has_code_formal = false;
-  for( let k = 1; k <= nparams; k++ ){
-    const nm = name_of( csp + k * ONE );
-    if( nm == tag( "code" ) || nm == tag( "class-name" ) ){ has_code_formal = true; break; }
-  }
-  /**/ if( run_de ){
-    /**/ try { console.error( "DIAG: primitive_parameters has_code_formal=" + has_code_formal + " nparams=" + nparams ); } catch(e){}
-  /**/ }
-  let ate = 0;
-  let ii;
-  for( ii = 1 ; ii <= nparams ; ii++ ){
-// #2026: Old code had:
-//     // ToDo: optimize this
-    name = name_of( csp + ii * ONE );
-// #2026: Old code was:
-//     move_cell( pop(), csp + ii * ONE );
-    if( ! has_code_formal || TOS <= ACTOR_data_stack ){
-      break;
-    }
-    const data_for_eat = pop();
-    /**/ if( run_de ){
-      /**/ try { console.error( "DIAG: primitive_parameters EATING for param ii=" + ii + " name=" + tag_as_text(name) + " data=" + C(data_for_eat) + " TOSnow=" + C(TOS) ); } catch(e){}
-    /**/ }
-    move_cell( data_for_eat, csp + ii * ONE );
-    set_name( csp + ii * ONE, name );
-// #2026: This was added in 2026:
-    ate++;
-  }
-  if( has_code_formal && ate > 0 ){
-    defer( tag_forget_parameters, forget_parameters_definition );
-  }
-  /**/ if( run_de ){
-    /**/ try { console.error( "DIAG: primitive_parameters after eat ate=" + ate + " CSP=" + C(CSP) + " name=" + tag_as_text(name_of(CSP)) + " TOS=" + C(TOS) ); } catch(e){}
-  /**/ }
-// #2026: Old code had:
-//   // Schedule call to the parameters remover
-//   defer( tag_forget_parameters, forget_parameters_definition );
+  TOS = sentinel_tos - ( count + 1 ) * ONE;
+  defer( tag_forget_parameters, forget_parameters_definition );
 }
 primitive( "parameters", primitive_parameters );
 
