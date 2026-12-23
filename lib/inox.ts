@@ -17595,8 +17595,12 @@ function cell_as_text( c : Cell ) : Text {
               len = high - low + 1;
             }
           }
-          /**/ return lean_str_as_native( lean_substr( binding, low, len ) );
-          //c/ return LeanString( lean_substr( binding, low, len ) );
+          // lean_substr returns one owned reference, even for the full text.
+          const slice = lean_substr( binding, low, len );
+          /**/ const result = lean_str_as_native( slice );
+          //c/ Text result( slice );
+          lean_str_free( slice );
+          return result;
         }else{
           // Otherwise, return the text representation of the cell
           return cell_as_text( binding );

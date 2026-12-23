@@ -41,13 +41,25 @@ try{
     requireProbe(info_of(range)===0 && info_of(child)===0 && info_of(ext)===0,'range destroys sole binding recursively');
     cell_free(c);
   }
+  {
+    const c=allocate_cell();
+    const text=lean_str_new_from_native("Hello world");
+    new_bound_range(c,range_type_but,text);
+    const range=value_of(c);
+    range_set_low(range,0);range_set_high(range,11);
+    const before=area_ref_count(text);
+    const result=cell_as_text(c);
+    requireProbe(result==="Hello world","whole range text");
+    requireProbe(area_ref_count(text)===before,"whole range conversion balances source references");
+    clear(c);lean_str_free(text);cell_free(c);
+  }
   process.exit(0);
   `;
   // Importing the copy avoids the module's direct CLI path.
   fs.writeFileSync(path.join(tmp,'probe.mjs'),js+'\n'+jsProbe);
   fs.writeFileSync(path.join(tmp,'driver.mjs'),'import "./probe.mjs";\n');
   const jsResult=run(process.execPath,['driver.mjs']);
-  assert.equal((jsResult.match(/PASS /g)||[]).length,4,jsResult);
+  assert.equal((jsResult.match(/PASS /g)||[]).length,6,jsResult);
   console.log(jsResult);
   run(process.execPath,[path.join(root,'builds/inox.js'),'--build-targets']);
   const source=path.join(tmp,'builds/inox.cpp');
@@ -92,6 +104,23 @@ try{
     set(object+ONE,type_reference,tag_stack,child);
     set(c,type_reference,tag_stack,object);clear(c);
     require(info_of(object)==0&&info_of(child)==0&&info_of(ext)==0,"object destroys members recursively");
+    Area source_text=lean_str_new_from_native("Hello world");
+    new_bound_range(c,range_type_but,source_text);
+    range=value_of(c);
+    range_set_low(range,0);range_set_high(range,11);
+    int before=area_ref_count(source_text);
+    {
+      Text result=cell_as_text(c);
+      require(strcmp(result.c_str(),"Hello world")==0,"whole range text");
+    }
+    require(area_ref_count(source_text)==before,"whole range conversion balances source references");
+    range_set_high(range,5);
+    {
+      Text result=cell_as_text(c);
+      require(strcmp(result.c_str(),"Hello")==0,"partial range text");
+      require(area_ref_count(ptr_to_cell(result.c_str()))==1,"partial range result owns exactly one reference");
+    }
+    clear(c);lean_str_free(source_text);
     cell_free(c);cell_free(d);
     fflush(stdout);_exit(0);
   }
@@ -101,8 +130,8 @@ try{
     const exe=path.join(tmp,profile);
     run(process.env.CXX||'g++',['-std=c++17','-O2',...flags,source,'-o',exe]);
     const result=run(exe,['-e','area-destruction-probe']);
-    assert.equal((result.match(/PASS /g)||[]).length,6,result);
+    assert.equal((result.match(/PASS /g)||[]).length,10,result);
     console.log(profile+' '+result);
   }
-  console.log('Area destruction: 16/16');
+  console.log('Area destruction: 26/26');
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}
