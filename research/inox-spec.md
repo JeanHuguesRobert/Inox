@@ -359,7 +359,7 @@ Note: the verb `assert{` does not evaluate it's block argument when running in _
 
 **Fast execution contract (Principal clarification, 2026-12-23).** Fast mode is intended for code already tested in normal mode and known to run without runtime errors. It may assume the established preconditions and invariants: type, stack-boundary and missing-frame diagnostics belong to the optional checking domains, especially on hot paths. Native `INOX_FAST` should compile these checks out; dynamic `fast!` disables them where the build permits. Fast execution must preserve the observable semantics of valid computations, including reference ownership, real loop termination conditions, necessary stack growth and language-level exceptions. It need not diagnose invalid programs in the same way as checked execution. Qualification therefore checks erroneous inputs in normal mode and valid computations in both modes. A silent workaround that violates an invariant is not an optimization.
 
-The default definition of `assert{` uses the `inox-FATAL` primitive. However it uses it via an indirection by the `FATAL` verb so that the behaviour can be redefined freely by redefining that verb.
+The fatal reporting behavior can be customized through the late-bound `FATAL-hook`. This customization does not change the terminal contract of `FATAL` described below.
 
 
 Verb redefinition
@@ -377,7 +377,13 @@ That's because redefined verb definitions impact verbs defined after the redefin
 to FATAL-hook handle-it-my-way.
 ```
 
-The default implementation in the _standard library_ uses `inox-FATAL`. That primitive displays a stack trace and then forces the exit of the Iɴᴏx process. This is brutal but safe when Iɴᴏx processes are managed by some _orchestration_ layer. A layer that will automatically restart the dead process for example.
+The historical default uses the runtime fatal primitive to display a stack trace and terminate execution, allowing an orchestration layer to restart a dead process.
+
+**Terminal FATAL contract (Principal clarification, 2026-12-24).** FATAL declares the death of the affected program execution. The late-bound FATAL-hook is an opportunity to customize how that death is reported or effected; it may itself terminate the execution. If the hook returns, the default fatal termination must take over, preserving the original failure reason. Returning from the hook must never return control to the failed program's normal continuation. Ordinary recoverable exceptions belong to `raise`, not FATAL. A supervisor may create a new execution; this is not resumption of the dead one.
+
+Anticipated resource limits are part of the program's normal resource-management policy (including reclaiming resources or deferring work); unexpected unrecoverable exhaustion is a terminal failure, not a reason to introduce universal recovery policies into the VM. The scope of termination is the affected execution; a compromised shared VM may require termination at the enclosing host boundary.
+
+The historical definition above illustrates late binding, not a sufficient implementation of this terminal contract. On revision c8008e4, a hook that consumes the reason and returns still allows its caller to continue successfully; the default hook also routes through recoverable `vm-raise`. These are known implementation gaps, to be corrected and qualified separately. This clarification does not change existing ordinary exception semantics.
 
 
 Blocks
