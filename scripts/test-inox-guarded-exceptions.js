@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * 2026-11-24 - GPT-6 coding agent under Jean Hugues Noel Robert.
- * FixBugsFirst: language-level FATAL inside a callback must unwind to the
+ * FixBugsFirst: language-level raise inside a callback must unwind to the
  * nearest actor-local exception guard, preserve its caller, and deliver a
  * typed reason. Unhandled exceptions remain visible failures.
  */
@@ -12,14 +12,14 @@ import {fileURLToPath} from 'node:url';
 const cwd=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const cases=[
  ['success resumes caller','to t { "OK" out } { >e "BAD" out } run-guarded "AFTER" out. t','OKAFTER'],
- ['error reaches guard, skips failing callback tail','to t { "BROKEN" FATAL "WRONG" out } { >e "HANDLED:" out $e out } run-guarded "AFTER" out. t','HANDLED:BROKENAFTER'],
+ ['error reaches guard, skips failing callback tail','to t { "BROKEN" raise "WRONG" out } { >e "HANDLED:" out $e out } run-guarded "AFTER" out. t','HANDLED:BROKENAFTER'],
  ['successful callback returns its value','to t { 42 } { >e 0 } run-guarded out. t','42'],
- ['nested nearest guard catches error','to t { { "BROKEN" FATAL } { >e "INNER" out } run-guarded "OUTER" out } { >e "WRONG" out } run-guarded "END" out. t','INNEROUTEREND'],
- ['nested guard can propagate a second error','to t { { "FIRST" FATAL } { >e "SECOND" FATAL } run-guarded "BAD" out } { >e $e out } run-guarded "END" out. t','SECONDEND'],
- ['subsequent calls are unaffected by a caught failure','to t { "A" FATAL } { >e "C" out } run-guarded { "B" out } { >e "WRONG" out } run-guarded. t','CB'],
- ['100 caught errors leave no extra return frames','to work from: 1 to: 100 do: { { "ERR" FATAL } { >e } run-guarded };. to t control-depth out "," out work control-depth out. t','2,2'],
+ ['nested nearest guard catches error','to t { { "BROKEN" raise } { >e "INNER" out } run-guarded "OUTER" out } { >e "WRONG" out } run-guarded "END" out. t','INNEROUTEREND'],
+ ['nested guard can propagate a second error','to t { { "FIRST" raise } { >e "SECOND" raise } run-guarded "BAD" out } { >e $e out } run-guarded "END" out. t','SECONDEND'],
+ ['subsequent calls are unaffected by a caught failure','to t { "A" raise } { >e "C" out } run-guarded { "B" out } { >e "WRONG" out } run-guarded. t','CB'],
+ ['100 caught errors leave no extra return frames','to work from: 1 to: 100 do: { { "ERR" raise } { >e } run-guarded };. to t control-depth out "," out work control-depth out. t','2,2'],
  ['100 successful guarded runs leave no extra frames','to work from: 1 to: 100 do: { { 42 } { >e } run-guarded drop };. to t control-depth out "," out work control-depth out. t','2,2'],
- ['guard survives actual child/root context switching','to worker { "W1" out l9-root .resume l9-dispatch-next "ERR" FATAL "BAD" out } { >e "C" out } run-guarded l9-dispatch-next. to p l9-root .spawn( worker/ as-verb definition ) >kid $kid .resume l9-dispatch-next "R1" out l9-dispatch-next "R2" out. p','W1R1CR2'],
+ ['guard survives actual child/root context switching','to worker { "W1" out l9-root .resume l9-dispatch-next "ERR" raise "BAD" out } { >e "C" out } run-guarded l9-dispatch-next. to p l9-root .spawn( worker/ as-verb definition ) >kid $kid .resume l9-dispatch-next "R1" out l9-dispatch-next "R2" out. p','W1R1CR2'],
 
 ];
 let passed=0;
@@ -35,7 +35,7 @@ for(const [name,source,expected] of cases){
 // The same guard must work in the minimal bootstrap. The established
 // minimal CLI prints a startup banner, followed by the program output.
 const minimalCases=[
- ['minimal-mode guarded failure','to t { "ERR" FATAL } { >e $e out } run-guarded "OK" out. t','ERROK'],
+ ['minimal-mode guarded failure','to t { "ERR" raise } { >e $e out } run-guarded "OK" out. t','ERROK'],
  ['minimal-mode successful guarded call','to t { "READY" out } { >e "BAD" out } run-guarded "OK" out. t','READYOK'],
 ];
 for(const [name,source,expected] of minimalCases){

@@ -19422,9 +19422,103 @@ function primitive_guard_resume_raise(){
 }
 primitive( "guard-resume-raise", primitive_guard_resume_raise );
 
+// A terminal language failure and an uncaught ordinary exception share
+// task completion, not the search for a recoverable handler.
+function terminate_language_error(){
+  const text = cell_as_text( TOS );
+  const task_id = type_of( ACTOR + 7 * ONE ) == type_integer
+                ? get_integer( ACTOR + 7 * ONE ) : 0;
+  let already_dispatching = false;
+  for( let frame = CSP; frame > ACTOR_control_stack; frame -= ONE ){
+    if( name_of( frame ) == tag_l9_uncaught_dispatch ){
+      already_dispatching = true;
+      break;
+    }
+  }
+  if( task_id > 1 && ! already_dispatching
+  && definition_exists( tag_l9_uncaught_error ) ){
+    // Irreversibly abandon only this actor's call chain. Preserve the
+    // original typed, owned error Cell (including reference ownership)
+    // while clearing the remaining data and control frames.
+    const owned_reason = pop();
+    while( TOS > ACTOR_data_stack )drop();
+    while( CSP > ACTOR_control_stack )drop_control();
+    const reason_slot = ACTOR_data_stack + ONE;
+    if( owned_reason != reason_slot ){
+      move_cell( owned_reason, reason_slot );
+    }
+    TOS = reason_slot;
+    CSP += ONE;
+    set( CSP, type_integer, tag_l9_uncaught_dispatch, task_id );
+    IP = get_definition( tag_l9_uncaught_error );
+    return;
+  }
+  drop();
+  FATAL( text );
+}
+
+const tag_fatal_hook = tag( "FATAL-hook" );
+const tag_vm_fatal_finish = tag( "vm-fatal-finish" );
+
+// The fatal frame owns the reason and the original root diagnostic.
+// Its continuation is the only way back from the death-reporting hook.
+function fatal_hook_pending() : boolean {
+  const frame = ACTOR_control_stack + 3 * ONE;
+  return CSP >= frame
+      && type_of( frame ) == type_verb
+      && name_of( frame ) == tag_vm_fatal_finish;
+}
+
+function primitive_vm_fatal_finish(){
+  const diagnostic = ACTOR_control_stack + 2 * ONE;
+  if( info_of( diagnostic ) != 0 )bug( cell_as_text( diagnostic ) );
+  copy_cell( ACTOR_control_stack + ONE, push() );
+  terminate_language_error();
+}
+primitive( "vm-fatal-finish", primitive_vm_fatal_finish );
+
+function primitive_vm_fatal(){
+  // If the hook itself fails fatally, report the original death once.
+  if( fatal_hook_pending() ){
+    primitive_vm_fatal_finish();
+    return;
+  }
+  // An error in the terminal task dispatcher is a hard VM failure.
+  for( let frame = CSP; frame > ACTOR_control_stack; frame -= ONE ){
+    if( name_of( frame ) == tag_l9_uncaught_dispatch ){
+      terminate_language_error();
+      return;
+    }
+  }
+
+  // Preserve the original root stack trace before abandoning its frames.
+  // Child failures retain their typed reason in the supervised Task.
+  const auto_ = ( type_of( ACTOR + 7 * ONE ) != type_integer
+                || get_integer( ACTOR + 7 * ONE ) <= 1 )
+    ? S()+ "Original fatal context at " + tag_as_text( traced_file )
+      + ":" + N( traced_line ) + ":" + N( traced_column )
+      + NL + dump_stacks()
+      + "\nIP: " + inox_machine_code_cell_as_text( IP ) + NL
+    : S();
+  // Abandon the failed continuation, including its recoverable guards.
+  // Keep the reason owned while discarding data and control frames.
+  const reason = pop();
+  while( TOS > ACTOR_data_stack )drop();
+  while( CSP > ACTOR_control_stack )drop_control();
+  const slot = ACTOR_data_stack + ONE;
+  if( reason != slot )move_cell( reason, slot );
+  TOS = slot;
+  CSP += ONE;
+  copy_cell( TOS, CSP );
+  CSP += ONE;
+  if( tsome( auto_ ) )set_text_cell( CSP, auto_ );
+  defer( tag_vm_fatal_finish, definition_of( tag_vm_fatal_finish ) );
+  IP = definition_of( tag_fatal_hook );
+}
+primitive( "vm-fatal", primitive_vm_fatal );
+
 function primitive_vm_raise(){
   // The error reason is owned by the caller's top-of-stack cell.
-  const reason_cell = TOS;
   check_de&&mand( TOS > ACTOR_data_stack );
   let handler = 0;
   for( let frame = CSP; frame > ACTOR_control_stack + 2 * ONE; frame -= ONE ){
@@ -19455,40 +19549,11 @@ function primitive_vm_raise(){
   }
 
   if( handler == 0 ){
-    // 2026-11-24: GPT-6 under Jean Hugues Noel Robert.
-    // An unhandled LANGUAGE error in a child actor goes through the same
-    // task.raise / local scheduler failure-delivery path as explicit errors.
-    // FATAL inside the dispatcher itself remains a hard VM failure.
-    const text = cell_as_text( reason_cell );
-    const task_id = type_of( ACTOR + 7 * ONE ) == type_integer
-                  ? get_integer( ACTOR + 7 * ONE ) : 0;
-    let already_dispatching = false;
-    for( let frame = CSP; frame > ACTOR_control_stack; frame -= ONE ){
-      if( name_of( frame ) == tag_l9_uncaught_dispatch ){
-        already_dispatching = true;
-        break;
-      }
+    if( fatal_hook_pending() ){
+      primitive_vm_fatal_finish();
+    }else{
+      terminate_language_error();
     }
-    if( task_id > 1 && ! already_dispatching
-    && definition_exists( tag_l9_uncaught_error ) ){
-      // Irreversibly abandon only this actor's call chain. Preserve the
-      // original typed, owned error Cell (including reference ownership)
-      // while clearing the remaining data and control frames.
-      const owned_reason = pop();
-      while( TOS > ACTOR_data_stack )drop();
-      while( CSP > ACTOR_control_stack )drop_control();
-      const reason_slot = ACTOR_data_stack + ONE;
-      if( owned_reason != reason_slot ){
-        move_cell( owned_reason, reason_slot );
-      }
-      TOS = reason_slot;
-      CSP += ONE;
-      set( CSP, type_integer, tag_l9_uncaught_dispatch, task_id );
-      IP = get_definition( tag_l9_uncaught_error );
-      return;
-    }
-    drop();
-    FATAL( text );
     return;
   }
 

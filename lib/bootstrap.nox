@@ -61,23 +61,16 @@ to in-range><?    top <  and{ >  }
 
 to clear-stacks   clear-data clear-control
 
-~~ 2026-11-24 - GPT-6 coding agent under Jean Hugues Noel Robert.
-~~ Language errors use the common actor-local VM exception boundary.
-~~ Without a registered handler, vm-raise still fails explicitly through
-~~ FATAL; it must not turn an unhandled exception into a success.
-to FATAL-hook    vm-raise
-to FATAL         /FATAL-hook tag.run
-~~ An ordinary language-level raise may be recovered by the nearest catch.
-~~ Keep FATAL's fail-fast fallback when no handler exists.
+~~ Terminal failure: the hook may report or terminate; returning runs
+~~ the default terminal continuation with the original owned reason.
+to FATAL-hook    drop
+to FATAL         vm-fatal
 to raise         vm-raise
 
-~~ Ordinary language lookup failures must respect the same exception and
-~~ finally contract as explicit raise. The old clear-stacks handlers removed
-~~ the caller's control frames, silently skipping on-return and corrupting
-~~ nested method dispatch when called within an exception boundary.
-to missing-verb     "missing-verb "     over join FATAL
-to missing-method   "missing-method "   over join FATAL
-to missing-operator "missing-operator " over join FATAL
+~~ Ordinary lookup errors remain recoverable language exceptions.
+to missing-verb     "missing-verb "     over join raise
+to missing-method   "missing-method "   over join raise
+to missing-operator "missing-operator " over join raise
 
 ~~ VM-resume continuations for the guard's normal/exceptional branches.
 ~~ The VM owns the control/data-stack cleanup and the block references.

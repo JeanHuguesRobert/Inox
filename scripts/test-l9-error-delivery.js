@@ -31,8 +31,8 @@ const cases=[
 
  ['uncaught child FATAL fails task without killing sibling', 'to a "BAD" FATAL "WRONG" out. to b "GOOD" out. to p l9-root .spawn( a/ as-verb definition ) >bad l9-root .spawn( b/ as-verb definition ) >good $bad .resume $good .resume l9-dispatch-next "R" out $bad .failure? out $good .done? out $bad .error out. p', 'GOODR11BAD'],
  ['uncaught child error notifies parent on its next scheduler turn', 'to a "BOOM" FATAL. to p l9-root .spawn( a/ as-verb definition ) >bad $bad .id >id $bad .resume l9-dispatch-next l9-dispatch-next l9-root failed-children/ object.@ array.length out $id 1 - l9-task-registry array.get type-of out. p', '1void'],
- ['guarded child FATAL does not mark task failed', 'to a { "BOOM" FATAL } { >e "RECOVER" out } run-guarded. to p l9-root .spawn( a/ as-verb definition ) >kid $kid .resume l9-dispatch-next $kid .done? out $kid .error nothing? out. p', 'RECOVER11'],
- ['promise callback FATAL rejects dependent without failing actor', 'to a make.promise >v { >x "BOOM" FATAL } _ $v .then >next 7 $v .resolve $next .rejected? out $next reject-reason/ object.@ out. to p l9-root .spawn( a/ as-verb definition ) >kid $kid .resume l9-dispatch-next $kid .done? out $kid .error nothing? out. p', '1BOOM11'],
+ ['guarded child raise does not mark task failed', 'to a { "BOOM" raise } { >e "RECOVER" out } run-guarded. to p l9-root .spawn( a/ as-verb definition ) >kid $kid .resume l9-dispatch-next $kid .done? out $kid .error nothing? out. p', 'RECOVER11'],
+ ['promise callback raise rejects dependent without failing actor', 'to a make.promise >v { >x "BOOM" raise } _ $v .then >next 7 $v .resolve $next .rejected? out $next reject-reason/ object.@ out. to p l9-root .spawn( a/ as-verb definition ) >kid $kid .resume l9-dispatch-next $kid .done? out $kid .error nothing? out. p', '1BOOM11'],
 
 
 ];
