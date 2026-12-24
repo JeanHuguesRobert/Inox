@@ -2121,8 +2121,12 @@ const size_of_value = 4;
 /*c{
 #ifdef INOX_NATIVE_ARENA
   static inline char* to_ptr( Cell c ){
+    // Static Fast relies on valid Cell addresses. Keep capacity checks at
+    // allocation/growth boundaries; Normal retains per-access diagnostics.
+    #ifndef INOX_FAST
     if( c < 0 || (size_t)c >= native_arena_accessible / size_of_cell )
       native_arena_fail( "invalid cell address" );
+    #endif
     return native_arena_base + (size_t)c * size_of_cell;
   }
 #else
