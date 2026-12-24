@@ -1256,6 +1256,28 @@ None yet. _That's all folk!_
 BTW: there are many bugs in the sample code, can you spot them?
 
 
+## Named sets
+
+A set is a collection of named Cells, unique by Cell name, not by payload equality.
+The following stack effects clarify the historical set primitives; the two-operand
+form of set.put removes the unused third operand in the original implementation.
+Fixed collections retain their capacity limit; extensible collections use the
+common stack growth mechanism.
+
+| Primitive | Stack effect | Effect |
+|---|---|---|
+| set.put | ( set named-value -- ) | Insert or replace by Cell name. |
+| set.get | ( set key -- value ) | Look up by tag value; absent key is fatal. |
+| set.length | ( set -- length ) | Count named Cells. |
+| set.extend | ( source destination -- ) | Merge source into destination; source values win on matching names. |
+| set.union | ( source destination -- destination ) | Same merge, returning the modified destination. |
+| set.intersection | ( source destination -- destination ) | Keep destination values whose names occur in source; order is not guaranteed. |
+
+The destination is mutated in place. The source is not modified (except when
+both operands refer to the same object, in which case the operation is an
+identity). Consumed references are released and returned references retain
+their ownership.
+
 # Iɴᴏx primitives
 
 This is a list of the primitives that are currently implemented in the Iɴᴏx compiler. This list is automatically generated from the source code.

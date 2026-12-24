@@ -17117,32 +17117,23 @@ primitive( "map.length", primitive_map_length );
   *  set.put - put a value in a set
   */
 
+// A set contains named Cells, one per name.
+function set_put_cell( target : Area, source : Cell ){
+  const found = stack_lookup_by_tag( target, name_of( source ) );
+  if( found ){
+    move_cell( source, found );
+  }else{
+    stack_push( target, source );
+  }
+}
+
 function primitive_set_put(){
-  const value_cell = TOS;
-  const name_id = name_of( value_cell );
-  const set_cell = TOS - 2 * ONE;
+// ( set named-value -- )
+  const set_cell = TOS - ONE;
   check_de&&mand_reference( set_cell );
-  const set = value_of( set_cell );
-  const set_length = value_of( set );
-  const set_capacity = to_cell( area_size( set ) );
-  // Search for the key
-  let ii;
-  for( ii = 0; ii < set_length; ii++ ){
-    if( name_of( set + ( ii + 1 ) * ONE ) == name_id ){
-      // Already in the set, update the value
-      clear( set + ( ii + 1 ) * ONE );
-      move_cell( value_cell, set + ( ii + 1 ) * ONE );
-      TOS -= 3 * ONE;
-      return;
-    }
-  }
-  if( set_length == set_capacity ){
-    FATAL( "set.put, set full" );
-    return;
-  }
-  set_value( set, set_length + 1 );
-  move_cell( value_cell, set + ( set_length + 1 ) * ONE );
-  TOS -= 3 * ONE;
+  set_put_cell( reference_of( set_cell ), TOS );
+  clear( set_cell );
+  TOS -= 2 * ONE;
 }
 primitive( "set.put", primitive_set_put );
 
@@ -17152,27 +17143,16 @@ primitive( "set.put", primitive_set_put );
  */
 
 function primitive_set_get(){
-  const key_cell = TOS;
-  de&&mand_tag( key_cell );
+// ( set key -- value )
   const set_cell = TOS - ONE;
   check_de&&mand_reference( set_cell );
-  const set = value_of( set_cell );
-  const set_length = value_of( set );
-  // Search for the key
-  let ii;
-  for(  ii = 0 ; ii < set_length ; ii++ ){
-    if( name_of( set + ( ii + 1 ) * ONE ) == name_of( key_cell ) ){
-      // Found the key, return the value
-      reset( key_cell );
-      copy_cell( set + ( ii + 1 ) * ONE, TOS );
-      clear( set_cell );
-      TOS -= 2 * ONE;
-      return;
-    }
-  }
-  // Key not found
-  FATAL( "set.get, key not found" );
-  return;
+  check_de&&mand_tag( TOS );
+  const found = stack_lookup_by_tag( reference_of( set_cell ), value_of( TOS ) );
+  if( !found )FATAL( "set.get, key not found" );
+  // Acquire the result before consuming the potentially sole receiver.
+  copy_cell( found, TOS );
+  move_cell( TOS, set_cell );
+  TOS -= ONE;
 }
 primitive( "set.get", primitive_set_get );
 
@@ -17184,13 +17164,10 @@ primitive( "set.get", primitive_set_get );
 const tag_set_length = tag( "set.length" );
 
 function primitive_set_length(){
-  const set_cell = TOS;
-  check_de&&mand_reference( set_cell );
-  const _set = value_of( set_cell );
-  const set_length = value_of( _set );
-  clear( set_cell );
-  set_top_integer( tag_set_length, set_length );
-  set_tos_name( tag_set_length );
+  check_de&&mand_reference( TOS );
+  const length = stack_length( reference_of( TOS ) );
+  clear_top();
+  set_top_integer( tag_set_length, length );
 }
 primitive( "set.length", primitive_set_length );
 
@@ -17199,26 +17176,24 @@ primitive( "set.length", primitive_set_length );
  *  set.extend - extend a set with another set
  */
 
-function primitive_set_extend(){
-  const set_cell = TOS;
-  check_de&&mand_reference( set_cell );
-  const set = value_of( set_cell );
-  const set_length = value_of( set );
-  const set_capacity = area_length( set ) - 1;
-  const other_set_cell = TOS - ONE;
-  check_de&&mand_reference( other_set_cell );
-  const other_set = value_of( other_set_cell );
-  const other_set_length = value_of( other_set );
-  // Add each element of the other set to the set
-  let ii;
-  for( ii = 0 ; ii < other_set_length ; ii++ ){
-    const value_cell = other_set + ( ii + 1 ) * ONE;
-    push();
-    copy_cell( value_cell, TOS );
-    primitive_set_put();
+// Merge source into destination, keeping the source alive throughout.
+function set_merge( source : Area, target : Area ){
+  if( source == target )return;
+  const length = stack_length( source );
+  for( let ii = 0; ii < length; ii++ ){
+    copy_cell( stack_at( source, ii ), push() );
+    set_put_cell( target, TOS );
+    pop();
   }
-  clear( set_cell );
-  TOS -= 2 * ONE;
+}
+
+function primitive_set_extend(){
+// ( source destination -- )
+  check_de&&mand_reference( TOS - ONE );
+  check_de&&mand_reference( TOS );
+  set_merge( reference_of( TOS - ONE ), reference_of( TOS ) );
+  drop();
+  drop();
 }
 primitive( "set.extend", primitive_set_extend );
 
@@ -17228,25 +17203,11 @@ primitive( "set.extend", primitive_set_extend );
   */
 
 function primitive_set_union(){
-  const set_cell = TOS;
-  check_de&&mand_reference( set_cell );
-  const set = value_of( set_cell );
-  const set_length = value_of( set );
-  const set_capacity = to_cell( area_size( set ) );
-  const other_set_cell = TOS - ONE;
-  check_de&&mand_reference( other_set_cell );
-  const other_set = value_of( other_set_cell );
-  const other_set_length = value_of( other_set );
-  // Add each element of the other set to the set
-  let ii;
-  for( ii = 0 ; ii < other_set_length ; ii++ ){
-    const value_cell = other_set + ( ii + 1 ) * ONE;
-    push();
-    copy_cell( value_cell, TOS );
-    primitive_set_put();
-  }
-  // Return the set
-  clear( set_cell );
+// ( source destination -- destination )
+  check_de&&mand_reference( TOS - ONE );
+  check_de&&mand_reference( TOS );
+  set_merge( reference_of( TOS - ONE ), reference_of( TOS ) );
+  move_cell( TOS, TOS - ONE );
   TOS -= ONE;
 }
 primitive( "set.union", primitive_set_union );
@@ -17257,32 +17218,28 @@ primitive( "set.union", primitive_set_union );
  */
 
 function primitive_set_intersection(){
-  const set_cell = TOS;
-  check_de&&mand_reference( set_cell );
-  const set = value_of( set_cell );
-  let   set_length = value_of( set );
-  const set_capacity = to_cell( area_size( set ) );
-  const other_set_cell = TOS - ONE;
-  check_de&&mand_reference( other_set_cell );
-  const other_set = value_of( other_set_cell );
-  const other_set_length = value_of( other_set );
-  // Remove each element of the set that is not in the other set
-  let ii;
-  for( ii = 0; ii < set_length; ii++ ){
-    const value_cell = set + ( ii + 1 ) * ONE;
-    push();
-    copy_cell( value_cell, TOS );
-    primitive_set_get();
-    if( is_a_void( TOS ) ){
-      // The element is not in the other set, remove it
-      move_cell( set + ( set_length ) * ONE, set + ( ii + 1 ) * ONE );
-      set_value( set, set_length - 1 );
-      ii--;
-      set_length--;
+// ( source destination -- destination ), retain destination values by name.
+  check_de&&mand_reference( TOS - ONE );
+  check_de&&mand_reference( TOS );
+  const source = reference_of( TOS - ONE );
+  const target = reference_of( TOS );
+  if( source != target ){
+    let length = stack_length( target );
+    let ii = 0;
+    while( ii < length ){
+      const cell = stack_at( target, ii );
+      if( stack_lookup_by_tag( source, name_of( cell ) ) ){
+        ii++;
+      }else{
+        const last = stack_peek( target );
+        if( cell == last )clear( last );
+        else move_cell( last, cell );
+        length--;
+        stack_set_length( target, length );
+      }
     }
   }
-  // Return the set
-  clear( set_cell );
+  move_cell( TOS, TOS - ONE );
   TOS -= ONE;
 }
 primitive( "set.intersection", primitive_set_intersection );
