@@ -25756,6 +25756,8 @@ function repl(){
     prompt: "ok ",
     eval: ( cmd, context, filename, callback ) => {
       const result = I.evaluate( "~~\n" + cmd );
+      // A fatal root failure ends this CLI session, not just this input.
+      if( process.exitCode )process.exit( process.exitCode );
       callback( null, result );
     },
     input:  process.stdin,
@@ -25924,7 +25926,7 @@ See examples/hello.nox and examples/factorial.nox (use postfix if needed).
     // Run to completion synchronously; the script can call `exit N`.
     // If it falls off the end we exit 0 here.
     run_program( program_path );
-    process.exit( 0 );
+    process.exit( process.exitCode || 0 );
   }
 
   repl();
@@ -26031,8 +26033,9 @@ static int repl(){
       break;
     }
     trace( evaluate( S() + "~~\n" + line ).c_str() );
+    if( native_exit_status )return native_exit_status;
   }
-  return 0;
+  return native_exit_status;
 }
 
 
