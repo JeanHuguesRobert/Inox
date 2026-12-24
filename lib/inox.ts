@@ -8850,10 +8850,8 @@ function set_list_cell( c : Cell, obj? : Object ){
 const tag_actor          = tag( "actor" );
 const tag_data_stack     = tag( "data-stack" );
 const tag_control_stack  = tag( "control-stack" );
-// 2026-11-26: coarse safe-point policy, not a per-call check.
-// 16 bytecodes per credit batch, 12 Cells of headroom per bytecode.
-const actor_stack_batch_credit = 16;
-const actor_stack_batch_spare = 12 * actor_stack_batch_credit;
+// Headroom at actor switches and explicit bulk reservations, not per dispatch.
+const actor_stack_batch_spare = 192;
 
 const tag_ip             = tag( "ip" );
 const tag_tos            = tag( "tos" );
@@ -18244,12 +18242,16 @@ function pop() : Cell {
 }
 
 
-// Avoid infinite loops
-let instructions_credit_increment = actor_stack_batch_credit;
-let remaining_instructions_credit = instructions_credit_increment;
-let instructions_total            = 0;
-let must_stop                     = false;
-
+// Optional measurement, independent of Normal/Fast execution.
+/**/ const instructions_instrumented = false;
+/*c{
+#ifdef INOX_INSTRUMENTED
+  static constexpr bool instructions_instrumented = true;
+#else
+  static constexpr bool instructions_instrumented = false;
+#endif
+}*/
+let instructions_total = 0;
 
 /**/ de&&mand_eq( type_primitive, 6 );
 
@@ -18332,36 +18334,16 @@ function run(){
   let i;
   let t;
   let n;
-  //c/ goto loop;
-  //c/ break_loop: if( 0 )
-  loop: while( true ){
-
-    // 2026-11-26: reserve at existing VM instruction-credit boundaries,
-    // not each call/defer. A batch of 16 has 192 spare Cells on each stack.
-    // Known bulk pushes (dups/overs/parameters) preflight their own needs.
-    // This is an incremental policy; audit additional bulk/native primitives
-    // before claiming a general overflow-proof VM.
-    if( ! reserve_actor_stack( false, actor_stack_batch_spare ) )break;
-    if( ! reserve_actor_stack( true, actor_stack_batch_spare ) )break;
-    if( IP == 0 )break;
-
-    // ToDo: there should be a method to break this loop
-    // There is one: set remainig_instructions_credit to 0
-    // ToDo: interrupt/signal handlers should use that mechanism
-    // if( must_stop )break;
-
-    // ToDo: there should be a method to break this loop
-    // ie remaining_instructions_credit = 0;
-    // primitive that change IP should use that mechanism
-    // That way, checking IP in the tight loop is not needed anymore
-    while( remaining_instructions_credit-- ){
+  while( IP ){
+    /**/ if( instructions_instrumented )instructions_total++;
+    //c/ #ifdef INOX_INSTRUMENTED
+    //c/ instructions_total++;
+    //c/ #endif
 
       // Fast dispatch omits diagnostics, not language semantics. Use the
       // live registers: primitives and stack reservations can relocate them.
       // INOX_FAST makes de a compile-time constant; no mode branch remains.
       if( ! de ){
-        /**/ if( ! IP )break loop;
-        //c/ if( ! IP )goto break_loop;
         i = info_of( IP );
         if( i == 0x0000 ){
           primitive_return();
@@ -18388,8 +18370,6 @@ function run(){
 
         // ToDo: use an exception to exit the loop,
         // together with some primitive_exit_run()
-        /**/ if( ! IP )break loop;
-        //c/ if( ! IP )goto break_loop;
 
         i = info_of( IP );
 
@@ -18618,18 +18598,7 @@ function run(){
 
       } // de
 
-    }  // while( credit-- > 0 )
-
-    // Update total number of instructions
-    // ToDo: I could estimate the speed and adjust the credit increment
-    // ToDo: I could decrement the credit less frequently to reduce the
-    // overhead of the credit check, on returns only for example.
-    // This would ease pseudo premptive multitasking too.
-    instructions_total
-    += instructions_credit_increment - remaining_instructions_credit - 1;
-    remaining_instructions_credit = instructions_credit_increment;
-
-  }  // until IP 0 or must stop
+  } // while IP
 
 } // RUN()
 
@@ -24768,8 +24737,12 @@ primitive( "now", primitive_now );
 const tag_instructions = tag( "instructions" );
 
 function primitive_instructions(){
-  push_integer( instructions_total );
-  set_tos_name( tag_instructions );
+  if( instructions_instrumented ){
+    push_integer( instructions_total );
+    set_tos_name( tag_instructions );
+  }else{
+    push(); // void: measurement is unavailable in this build
+  }
 }
 primitive( "instructions", primitive_instructions );
 
@@ -25757,10 +25730,10 @@ function repl(){
   // Display some speed info
   const duration_to_start = now() - time_start;
   process.stdout.write( S()+ duration_to_start + " ms"
-  + " and " + (
-    Math.ceil( ( instructions_total / duration_to_start )
-    / 1000  ) )
-  + " Mips to start REPL\n" );
+  + ( instructions_instrumented
+    ? " and " + Math.ceil( ( instructions_total / duration_to_start ) / 1000 ) + " Mips"
+    : "" )
+  + " to start REPL\n" );
 
   // ToDo: fill some global ENV object
   // ToDo: push ENV object onto the data stack
@@ -26081,10 +26054,13 @@ int main( int argc, char* argv[] ){
   // ToDo: ? push ENV object & arguments onto the data stack
   // Display some speed info
   auto duration_to_start = int_now();
-  auto buf = S()
-  + N( duration_to_start ) + " ms and "
-  + N( int( ceil( ( instructions_total / duration_to_start ) / 1000 ) ) )
-  + " Mips to start REPL";
+  auto buf = S() + N( duration_to_start ) + " ms";
+  #ifdef INOX_INSTRUMENTED
+    buf = buf + " and "
+      + N( int( ceil( ( instructions_total / duration_to_start ) / 1000 ) ) )
+      + " Mips";
+  #endif
+  buf = buf + " to start REPL";
   trace( buf.c_str() );
   return repl();
 }

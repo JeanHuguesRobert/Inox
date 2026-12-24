@@ -13,7 +13,8 @@
     "test": "test"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-instrumentation.mjs",
+    "build:instrumented": "tsc --outDir builds/instrumented && node scripts/build-instrumentation.mjs --instrumented",
     "probe:spec-runtime-audit": "node scripts/probe-spec-runtime-audit.js",
     "build:src": "tsc -p tsconfig.src.json",
     "run": "tsc && node --enable-source-maps builds/inox.js",

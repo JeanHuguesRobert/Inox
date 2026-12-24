@@ -36,7 +36,7 @@ try {
     checked(r,name);
     assert.doesNotMatch(r.stdout+r.stderr,/Bad value from next_token|Native tokenizer self-test failed|Undefined verb|FATAL|Assertion failed|premature end/i,name);
     assert.match(r.stdout,/cli-stdlib\.nox \(basic old-school\) loaded/);
-    const output=r.stdout.replace(/^.*Mips to start REPL\r?\n/,'').replace(/(?:^|\n)ok *\r?\n/g,'\n').trim();
+    const output=r.stdout.replace(/^.*\d+ ms(?: and \d+ Mips)? to start REPL\r?\n/,'').replace(/(?:^|\n)ok *\r?\n/g,'\n').trim();
     assert.equal(output,expected,name);
     console.log('PASS '+name);
   }
