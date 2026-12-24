@@ -19198,9 +19198,11 @@ primitive( "integer.run", primitive_integer_run );
 
 const tag_block_run = tag( "block-run" );
 
+//c/ void primitive_run( void );
+
 function primitive_block_run(){
-  const block = pop_reference();
-  call( tag_block_run, block );
+  check_de&&mand_reference( TOS );
+  primitive_run();
 }
 primitive( "block.run", primitive_block_run );
 
