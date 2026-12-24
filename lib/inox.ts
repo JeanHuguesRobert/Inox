@@ -15009,19 +15009,18 @@ primitive( "make.constant", primitive_make_constant );
  */
 
 //c/ void primitive_as_block( void );
-//c/ static void define_verb( Tag, Cell, Length );
+//c/ static void define_verb( Tag, Cell, Length, boolean );
 function primitive_define_verb(){
   primitive_as_block();
   const top  = pop();
   const name = pop_tag();
   const def  = value_of( top );
   const len  = area_length( def );
-  define_verb( name, def, len );
-// #2026: This was added in 2026:
-  // A verb definition lives as long as the dictionary, ie forever; pin its
-  // area so reference counting can never free it (and the values it captured).
-  area_make_eternal( def );
-  clear_top();
+  // The dictionary owns permanent code Cells. Preserve any shared source
+  // block and release the invocation's source reference, not the preceding
+  // data-stack Cell.
+  define_verb( name, def, len, area_is_shared( def ) );
+  clear( top );
 }
 primitive( "define-verb", primitive_define_verb );
 
@@ -22856,7 +22855,7 @@ function eval_is_compiling() : boolean {
 }
 
 
-function define_verb( name : Tag, source_def : Cell, len : Length ){
+function define_verb( name : Tag, source_def : Cell, len : Length, preserve_source : boolean ){
 // Set the new definition of a verb
 
   // Allocate cells, including space for length/flags header
@@ -22869,8 +22868,15 @@ function define_verb( name : Tag, source_def : Cell, len : Length ){
   set( header, type_integer, name, 0 );
   set_definition_length( def, len );
 
-  // Copy new verb definition into newly allocated memory
-  move_cells( source_def, def, len );
+  // Compiler temporaries and sole-owned blocks can transfer their Cells.
+  // Shared runnable blocks must remain intact.
+  if( preserve_source ){
+    for( let ii = 0; ii < len; ii++ ){
+      copy_cell( source_def + ii * ONE, def + ii * ONE );
+    }
+  }else{
+    move_cells( source_def, def, len );
+  }
 
   // Add definition to the global symbol table
   register_verb_definition( name, def );
@@ -22895,7 +22901,7 @@ function eval_definition_end(){
   const bind_self = get_definition( verb_tag ) == 0;
   const len = stack_length( parse_codes );
   const def = stack_at( parse_codes, 0 );
-  define_verb( verb_tag, def, len );
+  define_verb( verb_tag, def, len, false );
 
   // A first definition can contain unresolved direct calls to itself.
   // Its address is now known. Resolve them once, including inline blocks.
