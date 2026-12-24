@@ -22,7 +22,7 @@ export function createInoxHandler({maxSteps=100000,maxSlice=10000,cache=new Map(
    for(const [d,b] of staged)cache.set(d,b);
    const status=vm.run(slice);
    const packet=status!=='complete'?freezeContinuation(vm):
-    packGraph(captureGraph(vm,vm.data.map(a=>vm.cells[a])));
+    packGraph(captureGraph(vm,vm.data));
    const {artifacts:outputArtifacts,...output}=packet;
    // The caller may use the same cache negotiation for the result.
    for(const [d,b] of outputArtifacts)putArtifact(cache,d,b);

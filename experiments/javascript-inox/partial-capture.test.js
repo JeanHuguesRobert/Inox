@@ -27,7 +27,7 @@ test('block partial uses the historical pop order, including reuse and dynamic s
   vm.primitive('out',v=>out.push(String(v.pop().value)));
   vm.evaluate(source);
   assert.equal(out.join(''),expected);
-  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   const target=fresh(reader),replay=[];
   target.primitive('out',v=>replay.push(String(v.pop().value)));
   loadDefinitions(target,JSON.parse(JSON.stringify(captureDefinitions(vm,['q','p']))));
@@ -56,7 +56,7 @@ test('invalid partial inputs do not allocate capture code or consume operands',(
   const vm=fresh(false);vm.evaluate('to p '+src+' . p');
   const before=vm.values(),cells=vm.cells.length;
   assert.throws(()=>vm.invoke('partial'),error);
-  assert.deepEqual(vm.values(),before);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+  assert.deepEqual(vm.values(),before);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   // invoke itself allocates two boundary Cells and a return-frame Cell; no capture instructions.
   assert.ok(vm.cells.length<=cells+3);
  }
@@ -97,7 +97,7 @@ test('partial invokes symbolic, bound and tag targets exactly once',()=>{
   for(const reader of [false,true]){
    const vm=fresh(reader),out=[];vm.primitive('out',v=>out.push(String(v.pop().value)));
    vm.evaluate(source);assert.equal(out.join(''),expected,source);
-   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   }
  }
 });
@@ -123,7 +123,7 @@ test('box reads, mutation and captures preserve shared mutable Cell identity',()
   for(const reader of [false,true]){
    const vm=fresh(reader),out=[];vm.primitive('out',v=>out.push(String(v.pop().value)));
    vm.evaluate(source);assert.equal(out.join(''),expected,source);
-   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   }
  }
 });

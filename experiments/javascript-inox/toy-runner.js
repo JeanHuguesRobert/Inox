@@ -5,16 +5,15 @@
 export class VM {
   constructor({ maxSteps = 100000, bootstrapCompiler = true } = {}) {
     this.bootstrapCompiler = bootstrapCompiler;
-    this.cells = []; // One logical address space for code and stack Cells
+    this.cells = []; // Addressable code and persistent Cells, not transient stacks
     this.words = new Map(); // name -> entry address
     this.primitiveEntries = new Set();
     this.IP = null;
     this.paused = false;
     this.CSP = 0;
     this.DSP = 0;
-    this.control = []; // addresses of return-address Cells
-    this.frames = new Map(); // locals by control-frame address
-    this.data = []; // addresses of value Cells
+    this.control = []; // Direct return frames and saved Cells
+    this.data = []; // Direct value Cell containers
     this.tokens = [];
     this.tokenPositions = [];
     this.sourceText = "";
@@ -26,26 +25,33 @@ export class VM {
     this.steps = 0;
     this.install();
   }
+  // Legacy inspection projection; never maintained or used by dispatch.
+  get frames() {
+    return new Map(this.control.filter(f=>f.scopes!==undefined).map(f=>[f,f.scopes??[new Map()]]));
+  }
   alloc(cell) {
     if (!cell || !('name' in cell) || !('type' in cell) || !('value' in cell))
       throw new TypeError('Cell must have name, type, value');
     return this.cells.push({ name: cell.name, type: cell.type, value: cell.value }) - 1;
   }
   push(cell) {
-    this.data.push(this.alloc(cell)); // copy Cell container, not its JS value
+    if (!cell || !('name' in cell) || !('type' in cell) || !('value' in cell))
+      throw new TypeError('Cell must have name, type, value');
+    this.data.push({name:cell.name,type:cell.type,value:cell.value});
     this.DSP = this.data.length;
   }
   pop() {
     if (!this.DSP) throw new Error('data stack underflow');
-    const address = this.data.pop();
+    const cell = this.data.pop();
     this.DSP = this.data.length;
-    return this.cells[address];
+    return cell;
   }
+  // Borrowed container: inspect or modify before the next stack operation.
   peek() {
     if (!this.DSP) throw new Error('data stack underflow');
-    return this.cells[this.data[this.DSP - 1]];
+    return this.data[this.DSP - 1];
   }
-  values() { return this.data.map(address => this.cells[address].value); }
+  values() { return this.data.map(cell => cell.value); }
   nextToken({definitionBoundary=false} = {}) {
     if (this.cursor >= this.tokens.length) throw new Error('unexpected end of definition');
     const token=this.tokens[this.cursor];
@@ -349,19 +355,20 @@ export class VM {
       ? nameOrAddress : this.words.get(nameOrAddress);
     if (address === undefined) throw new Error('undefined entry: ' + nameOrAddress);
     if (this.IP !== null) throw new Error('already running');
-    // An explicit return boundary even when the target is a primitive.
-    this.IP = this.alloc({ name: '', type: 'verb', value: address });
-    this.alloc({ name: '', type: 'return', value: null });
+    // Direct host entry, preserving the legacy two boundary budget charges.
     this.steps = 0;
     const initialDSP = this.DSP;
     try {
+      if (++this.steps > this.maxSteps) throw new Error('instruction budget exceeded');
+      this.call(address,null);
       this.run();
+      if (this.IP === null && this.CSP === 0 && ++this.steps > this.maxSteps)
+        throw new Error('instruction budget exceeded');
     } catch (error) {
       // A failed invocation must not leave a fake running frame behind.
       this.IP = null;
       this.paused = false;
       this.control.length = 0;
-      this.frames.clear();
       this.CSP = 0;
       this.data.length = Math.min(this.data.length, initialDSP);
       this.DSP = this.data.length;
@@ -370,26 +377,26 @@ export class VM {
     }
   }
   call(address, resume=this.IP) {
-    const frame=this.alloc({name:'',type:'return-address',value:resume});
-    this.control.push(frame);this.frames.set(frame,[new Map()]);
+    const frame={name:'',type:'return-address',value:resume,entry:address,scopes:null};
+    this.control.push(frame);
     this.CSP=this.control.length;this.IP=address;
   }
   returnFrame() {
     const frame=this.control.pop();
-    if(frame!==undefined&&!this.frames.has(frame))throw Error('unbalanced control stack');
-    this.IP=frame===undefined?null:this.cells[frame].value;
-    this.frames.delete(frame);this.CSP=this.control.length;
+    if(frame!==undefined&&frame.scopes===undefined)throw Error('unbalanced control stack');
+    this.IP=frame===undefined?null:frame.value;
+    this.CSP=this.control.length;
   }
   scopes() {
     for(let i=this.control.length-1;i>=0;i--){
-      const scopes=this.frames.get(this.control[i]);
-      if(scopes)return scopes;
+      const frame=this.control[i];
+      if(frame.scopes!==undefined)return frame.scopes??=( [new Map()] );
     }
     throw Error('local outside call frame');
   }
   findLocal(name) {
     for(let i=this.control.length-1;i>=0;i--){
-      const scopes=this.frames.get(this.control[i]);
+      const scopes=this.control[i].scopes;
       if(!scopes)continue;
       for(let j=scopes.length-1;j>=0;j--)if(scopes[j].has(name))return scopes[j];
     }
@@ -484,7 +491,7 @@ export class VM {
     const p = (name, fn) => this.primitive(name, fn);
     p('dup', vm => vm.push(vm.peek()));
     p('drop', vm => vm.pop());
-    p('swap', vm => { const a = vm.pop(), b = vm.pop(); vm.push(a); vm.push(b); });
+    p('swap', vm => { if(vm.DSP<2){vm.pop();vm.pop();} const i=vm.DSP-1,a=vm.data[i];vm.data[i]=vm.data[i-1];vm.data[i-1]=a; });
     const pushValue = (vm, value) => vm.push({name:'',type:'literal',value});
     const binary = (name, f) => p(name, vm => {
       const b=vm.pop().value, a=vm.pop().value;
@@ -493,12 +500,13 @@ export class VM {
     p('duplicate',vm=>vm.push(vm.peek()));
     p('top',vm=>vm.push(vm.peek()));
     p('>control',vm=>{
-      vm.control.push(vm.alloc(vm.pop()));vm.CSP=vm.control.length;
+      const {name,type,value}=vm.pop();
+      vm.control.push({name,type,value});vm.CSP=vm.control.length;
     });
     p('control>',vm=>{
       const address=vm.control.at(-1);
-      if(address===undefined||vm.frames.has(address))throw Error('no saved control value');
-      vm.control.pop();vm.CSP=vm.control.length;vm.push(vm.cells[address]);
+      if(address===undefined||address.scopes!==undefined)throw Error('no saved control value');
+      vm.control.pop();vm.CSP=vm.control.length;vm.push(address);
     });
     const isWith=cell=>cell.type==='tag'&&cell.name==='with'&&cell.value==='with';
     p('with?',vm=>pushValue(vm,isWith(vm.pop())));
@@ -506,18 +514,18 @@ export class VM {
       const key=vm.pop();
       if(key.type!=='tag')throw Error('expected tag');
       for(let i=vm.DSP-1;i>=0;i--){
-        if(vm.cells[vm.data[i]].name===key.value){pushValue(vm,vm.DSP-i);return;}
+        if(vm.data[i].name===key.value){pushValue(vm,vm.DSP-i);return;}
       }
       throw Error('Data variable not found, named '+key.value);
     });
     p('over', vm => {
       if(vm.DSP<2)throw Error('data stack underflow');
-      vm.push(vm.cells[vm.data[vm.DSP-2]]);
+      vm.push(vm.data[vm.DSP-2]);
     });
     p('pick', vm => {
       const n=vm.pop().value;
       if(!Number.isInteger(n)||n<0||n>=vm.DSP)throw Error('invalid pick index');
-      vm.push(vm.cells[vm.data[vm.DSP-1-n]]);
+      vm.push(vm.data[vm.DSP-1-n]);
     });
     binary('equal?', (a,b)=>a===b);
     binary('<', (a,b)=>a<b);
@@ -625,7 +633,7 @@ export class VM {
     const partial=(vm,targetOnTop)=>{
       // Validate before consuming data or allocating code. Portable runnable
       // targets are blocks, verb handles and tags, not raw physical IPs.
-      const at=offset=>vm.cells[vm.data[vm.DSP-1-offset]];
+      const at=offset=>vm.data[vm.DSP-1-offset];
       const count=at(targetOnTop?1:0);
       if(!count||count.type!=='literal'||!Number.isSafeInteger(count.value)||count.value<0)
         throw Error('invalid capture count');
@@ -790,7 +798,7 @@ export class VM {
     };
     const indexedPut=(name,vm)=>{
       if(vm.DSP<3)throw Error(name+': expected index, value and receiver');
-      const receiver=vm.peek(),indexCell=vm.cells[vm.data[vm.DSP-3]];
+      const receiver=vm.peek(),indexCell=vm.data[vm.DSP-3];
       if(receiver.type!=='object'||indexCell.type!=='literal'||!Number.isInteger(indexCell.value))
         throw Error(name+': expected index, value and receiver');
       const payload=receiver.value,length=payload.fields.length;
@@ -890,7 +898,7 @@ export class VM {
     // One formal-binding protocol for the current frame (parameters)
     // and a new block frame (run-with-parameters).
     const bindParameters=(vm,end,enter)=>{
-      const at=i=>vm.cells[vm.data[i]];
+      const at=i=>vm.data[i];
       let sentinel=end-1;
       while(sentinel>=0){
         const cell=at(sentinel);

@@ -2,6 +2,9 @@
 title: AbstractInox — observable semantic contract
 author: GPT-6.2, under Jean Hugues Noël Robert's direction
 date: 2026-11-29
+last_modified_at: 2026-12-24
+canonical_url: https://github.com/JeanHuguesRobert/Inox/blob/master/research/abstract-inox-contract.md
+last_stamped_at: unknown
 status: working-paper — evidence-bounded contract (not a complete language specification)
 document_role: source
 visibility: public
@@ -93,7 +96,7 @@ an experimental profile has not yet implemented a particular call syntax.
 
 ## Materializations and profiles
 
-JavascriptInox uses JS object Cells, arbitrary JS values and functions receiving vm, one logical append-only Cell array, address-index stacks and explicit local frames. JS object lifetimes are delegated to the host, while logical memory is managed by the runner. The historical engine uses packed Cells and native-style allocation; a C++ implementation can use different layout, dispatch, ownership and optimizations. Physical pointer widths, exact stack-depth counts, tag numbers, host objects, garbage collection, instruction counts and resource ceilings are not universal semantic requirements merely because one engine uses them.
+JavascriptInox uses JS object Cells, arbitrary JS values and functions receiving vm, an addressable code/persistent Cell array, direct value and control-frame references, and lazy explicit local scopes (24 December 2026; initially address-index stacks). JS object lifetimes are delegated to the host, while logical memory is managed by the runner. The historical engine uses packed Cells and native-style allocation; a C++ implementation can use different layout, dispatch, ownership and optimizations. Physical pointer widths, exact stack-depth counts, tag numbers, host objects, garbage collection, instruction counts and resource ceilings are not universal semantic requirements merely because one engine uses them.
 
 Classify each operation as semantic kernel, portable Inox library, optional native acceleration, or host adapter. Use the smallest implementation justified by actual needs. Libraries may depend on additional profile capabilities; do not force all L9 or browser operations into the minimal bootstrap.
 

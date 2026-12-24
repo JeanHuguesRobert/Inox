@@ -15,7 +15,7 @@ function select(fields,type='text',selection='unique'){
  const vm=installZeroBrowser(new VM({maxSteps:100000}),project(fields,type));
  loadDefinitions(vm,image);
  const result=vm.evaluate(JSON.stringify(selection)+' "" select-editable');
- assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);assert.equal(result.length,1);
+ assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);assert.equal(result.length,1);
  return {index:result[0],steps:vm.steps};
 }
 test('unique, missing, and ambiguous selections, including maximum field count',()=>{
@@ -86,7 +86,7 @@ test('one native edit intent for both operations and all selection outcomes',()=
    const [intent]=vm.evaluate('"unique" "" '+JSON.stringify(operation)+' plan-text-edit');
    assert.equal(intent.klass,'text-edit');
    assert.deepEqual(Object.fromEntries(intent.fields.map(c=>[c.name,c.value])),{operation,index});
-   assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+   assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   }
  }
 });

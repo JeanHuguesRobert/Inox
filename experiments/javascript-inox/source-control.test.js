@@ -94,10 +94,10 @@ for(const [name,body,expected] of cases)test('same source: '+name,()=>{
   const vm=fresh(imageReader),output=[];
   vm.primitive('out',v=>output.push(String(v.pop().value)));
   let maxDepth=0;
-  const alloc=vm.alloc.bind(vm);
-  vm.alloc=cell=>{maxDepth=Math.max(maxDepth,vm.CSP);return alloc(cell);};
+  const pushControl=vm.control.push.bind(vm.control);
+  vm.control.push=(...cells)=>{const depth=pushControl(...cells);maxDepth=Math.max(maxDepth,depth);return depth;};
   vm.evaluate(source);
-  assert.equal(output.join(''),expected);assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.ok(maxDepth<=5);assert.equal(vm.frames.size,0);
+  assert.equal(output.join(''),expected);assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.ok(maxDepth<=5, `actual control depth ${maxDepth}`);assert.ok(maxDepth>=1);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   const target=fresh(),replay=[];
   target.primitive('out',v=>replay.push(String(v.pop().value)));
   loadDefinitions(target,JSON.parse(JSON.stringify(captureDefinitions(vm,['p']))));
@@ -117,17 +117,17 @@ test('escaped block resolves local at invocation, not definition, including relo
   const vm=fresh(imageReader),output=[];
   vm.primitive('out',v=>output.push(String(v.pop().value)));
   vm.evaluate(source);
-  assert.deepEqual(output,['9']);assert.equal(vm.frames.size,0);
+  assert.deepEqual(output,['9']);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   const target=fresh(),replay=[];
   target.primitive('out',v=>replay.push(String(v.pop().value)));
   loadDefinitions(target,JSON.parse(JSON.stringify(captureDefinitions(vm,['maker','p']))));
-  target.invoke('p');assert.deepEqual(replay,['9']);assert.equal(target.frames.size,0);
+  target.invoke('p');assert.deepEqual(replay,['9']);assert.equal(target.control.filter(f=>f.scopes!==undefined).length,0);
  }
 });
 test('local scope and call frames are cleaned after a failed invocation',()=>{
  const vm=fresh();vm.evaluate('to p 7 >x { $missing } run.');
  assert.throws(()=>vm.invoke('p'),/undefined local/);
- assert.equal(vm.frames.size,0);assert.equal(vm.CSP,0);
+ assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);assert.equal(vm.CSP,0);
  assert.deepEqual(vm.evaluate('to q 9 >x $x. q'),[9]);
 });
 
@@ -141,7 +141,7 @@ test('invalid parameter calls do not enter body or leave frames',()=>{
   vm.primitive('out',v=>output.push(v.pop().value));
   vm.evaluate('to p '+body+' .');
   assert.throws(()=>vm.invoke('p'),error);
-  assert.deepEqual(output,[]);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+  assert.deepEqual(output,[]);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
  }
 });
 
@@ -159,7 +159,7 @@ test('dynamic invocation resolves current or captured definition, including relo
    const vm=fresh(imageReader),output=[];
    vm.primitive('out',v=>output.push(String(v.pop().value)));
    vm.evaluate(source);assert.equal(output.join(''),expected);
-   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
+   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   }
  }
  const source='to q 7 . to p /q run out.';
@@ -194,7 +194,7 @@ test('historical definition delimiters: attached dot and implicit column-one ter
    const vm=fresh(imageReader),output=[];
    vm.primitive('out',v=>output.push(String(v.pop().value)));
    vm.evaluate(source);assert.equal(output.join(''),expected,source);
-   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
+   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   }
  }
 });
@@ -229,7 +229,7 @@ test('direct class-qualified method dispatch matches historical source',()=>{
    const vm=fresh(imageReader),output=[];
    vm.primitive('out',v=>output.push(String(v.pop().value)));
    vm.evaluate(source);assert.equal(output.join(''),expected,source);
-   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
+   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   }
  }
  const vm=fresh();vm.evaluate('to integer.twice dup +. to p 7 .twice.');
@@ -240,5 +240,5 @@ test('direct class-qualified method dispatch matches historical source',()=>{
 test('unsupported method fallback fails rather than inventing L9 semantics',()=>{
  const vm=fresh();vm.evaluate('to p 7 .unresolved-method.');
  assert.throws(()=>vm.invoke('p'),/unresolved method: integer.unresolved-method/);
- assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+ assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
 });

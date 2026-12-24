@@ -1,3 +1,29 @@
+---
+title: JavascriptInox — independent JavaScript materialization
+author: GPT-6 coding agent under Jean Hugues Noël Robert's direction
+affiliation: unknown
+date: 2026-11-23
+last_modified_at: 2026-12-24
+license: unknown
+language: en
+status: working-paper
+document_role: index
+document_kind: readme
+visibility: public
+update_policy: UP-DEFAULT-REVIEWED
+canonical_url: https://github.com/JeanHuguesRobert/Inox/blob/master/experiments/javascript-inox/README.md
+last_stamped_at: unknown
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/Inox
+  origin_ref: 5d73b84482a5f82d3c6f806772e1748b8e471ebd
+  origin_date: 2026-12-24
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
+---
+
 # JavascriptInox stage-0 toy runner (Inox #41)
 
 This is a standalone **JavaScript ESM** semantic experiment. It does not import the historical TypeScript runtime, use external packages or implement the `.xnx` image format. It deliberately avoids making JavaScript object prototypes part of the Inox language.
@@ -27,13 +53,13 @@ The final data stack contains `[42, 84]`.
 
 ## What the experiment proves
 
-The runner manages `IP`, `CSP`, `DSP`, and **one logical address space** `vm.cells` of `{name,type,value}` Cells. The two stacks store references to Cells allocated in that address space. Primitive Cells hold ordinary JavaScript functions; literal Cells accept JS values without deep cloning. Verb definitions are **contiguous addressable sequences of Cells**. Compiled calls save return addresses in the control stack and jump by `IP`; they do not recursively invoke JavaScript functions for user-defined verb calls.
+The runner manages `IP`, `CSP`, `DSP`, and **one logical address space** `vm.cells` of `{name,type,value}` Cells. The initial experiment stored stack addresses in that array. Since 24 December, the two stacks hold direct JavaScript Cell containers; `vm.cells` holds addressable code and persistent Cells, not transient stack allocations. Primitive Cells hold ordinary JavaScript functions; literal Cells accept JS values without deep cloning. Verb definitions are **contiguous addressable sequences of Cells**. Compiled calls save return addresses in the control stack and jump by `IP`; they do not recursively invoke JavaScript functions for user-defined verb calls.
 
 Only bootstrap primitives and the initial `to` verb are assembled by JavaScript. Crucially, **all subsequent user definitions are compiled by running `to` inside the VM**, using its own loop and primitive helpers: `next-token`, `def.begin`, `token.end?`, `def.emit`, `def.finish`, `branch-if`, `jump`. A JS-side compiler does not create `double` or `quadruple`. Redefinitions do not silently retarget old compiled calls.
 
 ## What it does not claim
 
-The tiny stage-0 tokenizer recognizes a subset (whitespace-delimited words, simple numeric/Boolean/null literals and quoted JSON strings); it is **not** the historical Inox tokenizer or compiler. The current runner is synchronous and append-only, does not implement actors, `l9.nox`, a shell, Image Zéro, `inox.image.v1` serialization, snapshot, native FFI ABI, or a C runner. Direct functions inside primitive Cells are local JS conveniences, **not** a portable image representation.
+The tiny stage-0 tokenizer recognizes a subset (whitespace-delimited words, simple numeric/Boolean/null literals and quoted JSON strings); it is **not** the historical Inox tokenizer or compiler. The initial stage-0 runner was synchronous and append-only, does not implement actors, `l9.nox`, a shell, Image Zéro, `inox.image.v1` serialization, snapshot, native FFI ABI, or a C runner. Direct functions inside primitive Cells are local JS conveniences, **not** a portable image representation.
 
 Next useful checkpoint: extract a portable primitive import/ABI contract, then bootstrap an Inox-written tokenizer/compiler from the historical TS implementation and validate its compilation in the minimal runner. Reuse the existing `tools/inox-image` prototype rather than invent a second image container.
 
@@ -99,7 +125,7 @@ executed respectively 170,013, 180,013 and 200,013 instructions and retained
 100,009, 110,009 and 120,009 new Cells. Wall-clock samples for over/pick
 were noisy and do not establish a timing advantage.
 
-**Memory cost: measured, not an automatic FBF blocker.** The append-only
+**Historical memory cost (before the 24 December direct-stack change): measured, not an automatic FBF blocker.** The append-only
 logical address space retains transient Cells (809 / 8,009 / 80,009 for
 100 / 1,000 / 10,000 loop iterations, even with DSP=CSP=0).
 The Principal clarified that the intended scripts are short-lived: judge
@@ -123,7 +149,7 @@ the registry. After dropping the VM reference and forcing GC, heap returned
 near baseline (4.48 MB after the 80-field test; 4.46 MB after the 10,000
 iteration test). RSS and retained heap are different metrics.
 
-However, popped Cells currently retain their values: a direct test of
+In that historical experiment, popped Cells retained their values: a direct test of
 `drop` with an object payload confirmed the original object remains
 referenced by `vm.cells` while the VM survives. Distinguish clearing dead
 payload references from recycling address slots. The former is relevant
@@ -625,3 +651,12 @@ claim is not a traversable successor. Expose a governed recovery hook and reuse
 existing reconciliation; leave effectful handlers in needs_reconciliation.
 The current fixture is not a production admission or billing adapter. No
 resident service was modified or activated by this test.
+
+
+### 2026-12-24: direct stacks and invocation
+
+The direct representation preserves the logical Cell metadata and referenced value identity. Push/duplicate copy the Cell container shallowly; pop transfers a detached container. `peek()` exposes a borrowed container for inspection or mutation before a stack operation; physical container identity across a stack permutation is not a language guarantee. `swap` exchanges references, and a frame carries its return address, entry and lazily allocated local scopes. A saved control value is not a return frame. The old `frames.size` diagnostic remains available as a computed view for existing adapters, not a second maintained frame table; the projection's keys and mutable Map identity are not a host ABI.
+
+Host `invoke()` enters the verb directly and preserves the two historical budget charges at the synchronous entry and exit boundaries, without allocating wrapper instructions. Portable `begin()/run(slice)` retain their own per-dispatch metering and continuation wire format. Host invocation is the synchronous entry API, not the portable suspension entry. There is no static-unmetered profile in this change. Dynamic Inox semantics remain common to the materializations; debugging representation and implementation details need not be identical.
+
+Tests observe actual control-stack pushes rather than using code allocations as a proxy for depth. See [#41](https://github.com/JeanHuguesRobert/Inox/issues/41) and [#42](https://github.com/JeanHuguesRobert/Inox/issues/42) for the qualification and experimental performance evidence.

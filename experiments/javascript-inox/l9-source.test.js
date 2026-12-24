@@ -81,7 +81,7 @@ for(const [name,body,expected] of cases)test(name,()=>{
   for(const name of names)assert.ok(vm.words.has(name));
   vm.evaluate(source);
   assert.equal(out.join(''),expected);assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);
-  assert.equal(vm.frames.size,0);
+  assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
  }
 });
 test('canonical L9 definitions can be captured, relocated and used to define a method',()=>{
@@ -138,7 +138,7 @@ for(const [name,body,expected] of registryCases)test('L9 '+name,()=>{
   loadRegistry(vm);
   vm.evaluate(source);
   assert.equal(out.join(''),expected);
-  assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
+  assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
  }
 });
 test('L9 registry definition images relocate, registry state initialized separately',()=>{
@@ -165,7 +165,7 @@ test('L9 missing inherited method remains observable',()=>{
  const vm=fresh(false);loadRegistry(vm);
  vm.evaluate('to p /parent make.metaclass drop parent/make{ } .absent 99.');
  assert.throws(()=>vm.invoke('p'),/missing-method parent.absent/);
- assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+ assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
  assert.ok(!vm.values().includes(99));
 });
 
@@ -202,7 +202,7 @@ for(const [name,source,expected] of objectCoreCases){
    assert.equal(vm.CSP,0);
    // These two historical methods deliberately leave the receiver.
    const remainder=['instance class identity','class-method dispatch'].includes(name)?1:0;
-   assert.equal(vm.DSP,remainder);assert.equal(vm.frames.size,0);
+   assert.equal(vm.DSP,remainder);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
   }
  });
 }
@@ -256,6 +256,6 @@ test('single method identity preserves redefinition',()=>{
   vm.evaluate(sharedSource+'to l9-end .');
   vm.evaluate(source);
   assert.equal(out.join(''),'3342342');
-  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
  }
 });

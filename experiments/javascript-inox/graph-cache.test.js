@@ -14,7 +14,7 @@ function receive(packet,cache){
 }
 function run(vm,c){vm.push(c);vm.invoke('run');}
 function observe(vm,c){run(vm,c);return vm.pop().value;}
-function balanced(vm){assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);}
+function balanced(vm){assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);}
 test('cold, base-cached and warm transport reuse code independently of graph-local IDs',()=>{
  const s=new VM(),t=new VM(),cache=new Map();
  s.evaluate('to a 7. to b a 2 +. to c b a +.');

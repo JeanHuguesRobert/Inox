@@ -25,7 +25,7 @@ function afterMutation(){
 function complete(v,expected){
  assert.equal(v.run(),'complete');
  assert.deepEqual(v.values(),expected);
- assert.equal(v.CSP,0);assert.equal(v.frames.size,0);assert.equal(v.entries.size,0);
+ assert.equal(v.CSP,0);assert.equal(v.control.filter(f=>f.scopes!==undefined).length,0);assert.equal(v.control.filter(f=>Number.isSafeInteger(f.entry)).length,0);
  assert.equal(v.IP,null);assert.equal(v.paused,false);
 }
 function transfer(v,t=new ContinuationVM()){
@@ -65,11 +65,11 @@ test('shared box identity survives across data stack and locals',()=>{
  for(let i=0;i<100;i++){
   const status=s.run(1);
   assert.equal(status,'paused');
-  if(s.DSP===2&&s.data.every(a=>s.cells[a].type==='box'))break;
+  if(s.DSP===2&&s.data.every(a=>a.type==='box'))break;
  }
  const t=transfer(s);
- assert.equal(t.cells[t.data[0]].value,t.cells[t.data[1]].value);
- assert.equal(t.cells[t.data[0]].value,t.findLocal('b').get('b').value);
+ assert.equal(t.data[0].value,t.data[1].value);
+ assert.equal(t.data[0].value,t.findLocal('b').get('b').value);
  complete(t,[9]);complete(s,[9]);
 });
 test('bad snapshot rejects before allocation and cannot extend budget',()=>{

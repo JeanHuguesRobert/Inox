@@ -10,10 +10,10 @@ const eventId=id=>typeof id==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9:._/-]{0,255}$/.t
 const validWait=w=>w&&Object.keys(w).length===1&&eventId(w.id);
 const scalar=v=>v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)&&!Object.is(v,-0);
 const check=(ok,why)=>{if(!ok)throw Error('Inox continuation: '+why);};
-// Entry tracking belongs to this experimental materialization; ordinary VM
-// calls need not record it. Control frames still use the existing VM machinery.
+// Frame entry and optional scopes live in the direct control frame.
+// Portable snapshots retain their existing logical wire format.
 export class ContinuationVM extends VM {
- constructor(options){super(options);this.entries=new Map();this.waitingEvent=null;this.portableEntry=false;}
+ constructor(options){super(options);this.waitingEvent=null;this.portableEntry=false;}
  install(){
   super.install();
   this.primitive('await-event',vm=>{
@@ -36,18 +36,9 @@ export class ContinuationVM extends VM {
   this.push({name:'',type:event.kind,value:event.kind==='void'?null:event.value});
   this.waitingEvent=null;
  }
- call(address,resume=this.IP){
-  super.call(address,resume);
-  this.entries.set(this.control.at(-1),address);
- }
  returnFrame(){
-  const frame=this.control.at(-1);
-  super.returnFrame();this.entries.delete(frame);
+  super.returnFrame();
   if(this.IP===null)this.portableEntry=false;
- }
- invoke(address){
-  try{return super.invoke(address);}
-  finally{if(this.IP===null)this.entries.clear();}
  }
  begin(entry){
   check(this.IP===null&&this.CSP===0&&this.definition===null,'VM busy');
@@ -57,23 +48,23 @@ export class ContinuationVM extends VM {
 }
 export function freezeContinuation(vm){
  check(vm.paused&&vm.IP!==null&&vm.definition===null,'not paused');
- check(vm.control.length===vm.CSP&&vm.frames.size===vm.CSP&&vm.entries.size===vm.CSP&&vm.CSP>0,
+ check(vm.control.length===vm.CSP&&vm.control.every(f=>f.scopes!==undefined&&Number.isSafeInteger(f.entry))&&vm.CSP>0,
   'unsupported control stack');
  check(vm.data.length===vm.DSP,'invalid data stack');
  const roots=[];
  const add=c=>{roots.push(c);return roots.length-1;};
- const data=vm.data.map(address=>add(vm.cells[address]));
+ const data=vm.data.map(add);
  const frames=vm.control.map((address,i)=>{
-  const entry=vm.entries.get(address),scopes=vm.frames.get(address);
-  const caller=vm.entries.get(vm.control[i-1]);
-  const resume=vm.cells[address].value;
+  const entry=address.entry,scopes=address.scopes??[new Map()];
+  const caller=vm.control[i-1]?.entry;
+  const resume=address.value;
   check(Number.isSafeInteger(entry)&&Array.isArray(scopes)&&scopes.length>0,'invalid frame');
   check(i===0?resume===null:Number.isSafeInteger(resume)&&Number.isSafeInteger(caller),'invalid return address');
   return {code:add({name:'',type:'block',value:entry}),
    returnOffset:i===0?null:resume-caller,
    scopes:scopes.map(scope=>[...scope].map(([name,c])=>[name,add(c)]))};
  });
- const ip=vm.IP-vm.entries.get(vm.control.at(-1));
+ const ip=vm.IP-vm.control.at(-1).entry;
  const graph=captureGraph(vm,roots,{paused:true});
  check(validPosition(graph,frames.at(-1).code,ip),'invalid instruction position');
  for(let i=1;i<frames.length;i++)
@@ -84,7 +75,7 @@ export function freezeContinuation(vm){
 }
 export function thawContinuation(vm,{manifest,digest,state,stateDigest},cache){
  check(vm instanceof ContinuationVM&&vm.IP===null&&vm.DSP===0&&vm.CSP===0&&
-  vm.definition===null&&vm.entries.size===0,'destination not empty');
+  vm.definition===null&&vm.control.length===0,'destination not empty');
  check(typeof state==='string'&&hash(state)===stateDigest,'state digest mismatch');
  const s=JSON.parse(state);
  check((s?.format===FORMAT||s?.format===WAIT_FORMAT)&&s.graphDigest===digest,'snapshot graph mismatch');
@@ -113,7 +104,7 @@ export function thawContinuation(vm,{manifest,digest,state,stateDigest},cache){
  for(const [i,f] of s.frames.entries()){
   const caller=i===0?null:roots[s.frames[i-1].code].value;
   vm.call(roots[f.code].value,caller===null?null:caller+f.returnOffset);
-  vm.frames.set(vm.control.at(-1),f.scopes.map(scope=>new Map(scope.map(([name,j])=>[name,roots[j]]))));
+  vm.control.at(-1).scopes=f.scopes.map(scope=>new Map(scope.map(([name,j])=>[name,roots[j]])));
  }
  vm.IP=roots[s.frames.at(-1).code].value+s.ip;
  vm.steps=s.steps;vm.maxSteps=s.maxSteps;vm.paused=true;vm.portableEntry=true;

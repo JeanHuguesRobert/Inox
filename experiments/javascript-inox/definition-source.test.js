@@ -38,8 +38,8 @@ test('named scalar cells survive source compilation, image loading and reassembl
  ]);
  const vm2=target();loadDefinitions(vm2,JSON.parse(JSON.stringify(image)));
  vm2.evaluate('named');
- assert.equal(vm2.cells[vm2.data[0]].name,'x');
- assert.equal(vm2.cells[vm2.data[1]].name,'x');
+ assert.equal(vm2.data[0].name,'x');
+ assert.equal(vm2.data[1].name,'x');
  assert.deepEqual(vm2.values(),[21,2,true,null]);
  const vm3=target();vm3.evaluate(definitionImageToInox(image));
  assert.deepEqual(captureDefinitions(vm3,['named']),image);

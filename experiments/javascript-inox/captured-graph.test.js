@@ -23,7 +23,7 @@ function pair(vm) {
 function run(vm,block) { vm.push(block); vm.invoke('run'); }
 function observe(vm,block) { run(vm,block); return vm.pop(); }
 function balanced(vm) {
-  assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+  assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
 }
 for (const reader of [false,true]) test('transfer actual captured code and shared box, reader='+reader,()=>{
   const source=fresh(reader),target=fresh(!reader);
