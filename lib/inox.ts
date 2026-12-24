@@ -15962,35 +15962,32 @@ primitive( "make.extensible-object", primitive_make_extensible_object );
  */
 
 function primitive_extend_object(){
-// Turn a fixed object into an extensible one
-
-  const obj = pop_reference();
+// Turn a fixed object into an extensible one, preserving its identity.
+  const obj = reference_of( TOS );
+  // Consume the receiver even when already extensible.
+  if( is_a_reference( obj ) ){
+    drop();
+    return;
+  }
   const len = object_length( obj );
-
-  // Silently ignore if alreay extended
-  if( is_a_reference( obj ) )return;
-
-  // Allocate the extended area
   const klass = area_tag( obj );
   const area = allocate_area( klass, len * size_of_cell );
   if( area == 0 ){
-    // ToDo: raise an exception, return 0?
     FATAL( "out-of-memory" );
+    return;
   }
 
-  // Move the object's attributes to the extended area
   // Fixed header counts itself; extensible header counts members.
   const member_count = value_of( obj ) - 1;
   move_cells( obj, area, len );
   set( area, type_integer, tag_extension_length, member_count );
-
-  // Change the type of the object's content
   set( obj, type_reference, klass, area );
 
-  // Free the now unused portion of the fixed object's area
+  // Keep the original object's address (resize currently does not shrink).
   resize_area( obj, 1 * ONE * size_of_cell );
-
+  drop();
 }
+
 primitive( "extend-object", primitive_extend_object );
 
 
