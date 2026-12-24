@@ -71,15 +71,27 @@ try{
     set(item,type_integer,tag_integer,42);stack_push(a,item);cell_free(item);
     area_lock(a);push_reference(a);
     primitive_stack_duplicate();
-    require(area_is_busy(a)&&area_ref_count(a)==1&&stack_length(a)==1&&value_of(stack_peek(a))==42,"full fixed stack remains unchanged after refusal");
-    release_area_reference(a);
 `;
+  // Observe the object just before the real non-returning FATAL, not after.
+  // Instrument only the disposable test runtime.
+  function observeFullFailure(source,native){
+    const start=source.indexOf(native?'void primitive_stack_duplicate( void ){':'function primitive_stack_duplicate()');
+    assert.ok(start>=0);
+    const tail=source.slice(start);
+    const fatal=/FATAL\(\s*"Can't extend a non extensible stack"\s*\);/;
+    assert.match(tail,fatal);
+    const condition='area_is_busy(target)&&area_ref_count(target)==2&&stack_length(target)==1&&value_of(stack_peek(target))==42';
+    const observation=native
+      ? 'if(!('+condition+')){fprintf(stderr,"FAIL fixed-full object changed\\n");_Exit(2);} write(1,"PASS fixed-full stack unchanged\\n",sizeof("PASS fixed-full stack unchanged\\n")-1);'
+      : 'if(!('+condition+')){throw Error("FAIL fixed-full object changed");} fs.writeSync(1,"PASS fixed-full stack unchanged\\n");';
+    return source.slice(0,start)+tail.replace(fatal,observation+' $&');
+  }
   function expectFullFailure(exe,args){
     const r=spawnSync(exe,args,{cwd:tmp,env,encoding:'utf8',timeout:8000});
     assert.ifError(r.error);assert.equal(r.status,1,r.stdout+r.stderr);
     assert.match(r.stdout+r.stderr,/FATAL: Can't extend a non extensible stack/);
     assert.match(r.stdout,/PASS fixed-full stack unchanged/);
-    assert.doesNotMatch(r.stdout+r.stderr,/Assert failure|Assertion failed/);
+    assert.doesNotMatch(r.stdout+r.stderr,/RETURNED-FROM-FATAL|Assert failure|Assertion failed/);
   }
   // The probe uses only shared operations; adapt declarations for JS.
   const jsProbe=probe.replace(/\b(?:Cell|Area|int)\s+(?=[a-zA-Z_]\w*\s*=)/g,'let ');
@@ -87,7 +99,7 @@ try{
   fs.writeFileSync(path.join(tmp,'driver.mjs'),'import "./probe.mjs";\n');
   console.log(run(process.execPath,['driver.mjs']));
   const jsFullProbe=fixedFullProbe.replace(/\b(?:Cell|Area|int)\s+(?=[a-zA-Z_]\w*\s*=)/g,'let ');
-  fs.writeFileSync(path.join(tmp,'full-probe.mjs'),fs.readFileSync(path.join(root,'builds/inox.js'),'utf8')+'\nconst require=(ok,name)=>{if(!ok)throw Error("FAIL "+name);};\n'+jsFullProbe+'\nrequire(process.exitCode===1,"failure status");console.log("PASS fixed-full stack unchanged");process.exit(1);\n');
+  fs.writeFileSync(path.join(tmp,'full-probe.mjs'),observeFullFailure(fs.readFileSync(path.join(root,'builds/inox.js'),'utf8'),false)+'\nconst require=(ok,name)=>{if(!ok)throw Error("FAIL "+name);};\n'+jsFullProbe+'\nconsole.log("RETURNED-FROM-FATAL");process.exit(0);\n');
   fs.writeFileSync(path.join(tmp,'full-driver.mjs'),'import "./full-probe.mjs";\n');
   expectFullFailure(process.execPath,['full-driver.mjs']);
 
@@ -95,12 +107,11 @@ try{
   const source=path.join(tmp,'builds/inox.cpp'),original=fs.readFileSync(source,'utf8');
   const marker='static int native_cli_run( const char* source, const char* filename, bool expression ){';
   assert.equal(original.split(marker).length,2);
-  fs.writeFileSync(source,original.replace(marker,marker+`
+  fs.writeFileSync(source,observeFullFailure(original,true).replace(marker,marker+`
     if(strcmp(source,"stack-full-probe")==0){
       auto require=[](bool ok,const char* name){if(!ok){fprintf(stderr,"FAIL %s\\n",name);_exit(2);}};
       ${fixedFullProbe}
-      require(native_exit_status==1,"failure status");
-      printf("PASS fixed-full stack unchanged\\n");fflush(stdout);_exit(1);
+      printf("RETURNED-FROM-FATAL\\n");fflush(stdout);_exit(0);
     }
     if(strcmp(source,"stack-mutation-probe")==0){
       auto require=[](bool ok,const char* name){if(!ok){fprintf(stderr,"FAIL %s\\n",name);_exit(1);}};

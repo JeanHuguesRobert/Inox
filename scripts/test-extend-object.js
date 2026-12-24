@@ -62,11 +62,6 @@ try{
     push_reference(a);
     extend_probe_fail=true;
     primitive_extend_object();
-    require(area_is_busy(a)&&area_ref_count(a)==1,"failure releases consumed receiver");
-    require(type_of(a)==type_integer&&value_of(a)==2,"failure preserves original header");
-    require(reference_of(a+ONE)==child&&area_ref_count(child)==1,"failure preserves member");
-    release_area_reference(a);
-    require(info_of(a)==0&&info_of(child)==0,"failure releases remaining owner");
   }
 `;
   function injectFailure(source,marker,declaration){
@@ -75,14 +70,23 @@ try{
     const tail=source.slice(start);
     const pattern=/allocate_area\(\s*klass\s*,\s*len\s*\*\s*size_of_cell\s*\)/;
     assert.match(tail,pattern);
-    return source.slice(0,start)+declaration+'\n'+tail.replace(pattern,'(extend_probe_fail ? 0 : $&)');
+    // The failed object must still be intact at the terminal boundary.
+    // After that boundary, the host reclaims the entire address space.
+    const fatal=/FATAL\(\s*"out-of-memory"\s*\);/;
+    assert.match(tail,fatal);
+    const condition='area_is_busy(obj)&&area_ref_count(obj)==2&&type_of(obj)==type_integer&&value_of(obj)==2&&is_a_reference(obj+ONE)&&area_ref_count(reference_of(obj+ONE))==1';
+    const native=marker.startsWith('void ');
+    const observation=native
+      ? 'if(!('+condition+')){fprintf(stderr,"FAIL extension failure changed object\\n");_Exit(2);} write(1,"PASS extension failure preserves object\\n",sizeof("PASS extension failure preserves object\\n")-1);'
+      : 'if(!('+condition+')){throw Error("FAIL extension failure changed object");} fs.writeSync(1,"PASS extension failure preserves object\\n");';
+    return source.slice(0,start)+declaration+'\n'+tail.replace(pattern,'(extend_probe_fail ? 0 : $&)').replace(fatal,observation+' $&');
   }
   function expectFailure(exe,args){
     const r=spawnSync(exe,args,{cwd:tmp,env,encoding:'utf8',timeout:8000});
     assert.ifError(r.error);assert.equal(r.status,1,r.stdout+r.stderr);
     assert.match(r.stdout+r.stderr,/FATAL: out-of-memory/);
     assert.match(r.stdout,/PASS extension failure preserves object/);
-    assert.doesNotMatch(r.stdout+r.stderr,/Assert failure|Assertion failed/);
+    assert.doesNotMatch(r.stdout+r.stderr,/RETURNED-FROM-FATAL|Assert failure|Assertion failed/);
   }
   // The probe uses only shared operations; adapt declarations for JS.
   const jsProbe=probe.replace(/\b(?:Cell|Area|Tag|int)\s+(?=[a-zA-Z_]\w*\s*=)/g,'let ');
@@ -91,7 +95,7 @@ try{
   console.log(run(process.execPath,['driver.mjs']));
   const jsFailure=failureProbe.replace(/\b(?:Cell|Area|Tag|int)\s+(?=[a-zA-Z_]\w*\s*=)/g,'let ');
   const jsInjected=injectFailure(fs.readFileSync(path.join(root,'builds/inox.js'),'utf8'),'function primitive_extend_object()', 'var extend_probe_fail;');
-  fs.writeFileSync(path.join(tmp,'failure.mjs'),jsInjected+'\nconst require=(ok,name)=>{if(!ok)throw Error("FAIL "+name);};\n'+jsFailure+'\nrequire(process.exitCode===1,"failure status");console.log("PASS extension failure preserves object");process.exit(1);\n');
+  fs.writeFileSync(path.join(tmp,'failure.mjs'),jsInjected+'\nconst require=(ok,name)=>{if(!ok)throw Error("FAIL "+name);};\n'+jsFailure+'\nconsole.log("RETURNED-FROM-FATAL");process.exit(0);\n');
   fs.writeFileSync(path.join(tmp,'failure-driver.mjs'),'import "./failure.mjs";\n');
   expectFailure(process.execPath,['failure-driver.mjs']);
 
@@ -104,8 +108,7 @@ try{
     if(strcmp(source,"extend-failure-probe")==0){
       auto require=[](bool ok,const char* name){if(!ok){fprintf(stderr,"FAIL %s\\n",name);_exit(2);}};
       ${failureProbe}
-      require(native_exit_status==1,"failure status");
-      printf("PASS extension failure preserves object\\n");fflush(stdout);_exit(1);
+      printf("RETURNED-FROM-FATAL\\n");fflush(stdout);_exit(0);
     }
     if(strcmp(source,"extend-object-probe")==0){
       auto require=[](bool ok,const char* name){if(!ok){fprintf(stderr,"FAIL %s\\n",name);_exit(1);}};

@@ -1505,7 +1505,7 @@ static Cell make_actor(  Cell ip  );
 static void actor_save_context( void );
 static void actor_restore_context(  Cell actor  );
 static Index init_root_actor( void );
-static boolean FATAL(  TxtC message  );
+[[noreturn]] static boolean FATAL(  TxtC message  );
 static Primitive primitive_by_tag(  Index id  );
 static boolean primitive_exists(  Tag n  );
 static void set_return_cell(  Cell c  );
@@ -10519,36 +10519,23 @@ primitive( "clear-control", primitive_clear_control );
 
 
 /*
- *  FATAL - display error message and stacks, then clear stacks & exit eval loop
+ *  FATAL - the hard runtime boundary. The Inox heap or registers may be
+ *  compromised; do not walk stacks, allocate Inox text or run destructors.
+ *  Language failures collect their richer diagnostics before this boundary.
  */
 
+function fatal_report( message : TxtC ){
+  // Synchronous host output is best effort, independent of Inox logging.
+  /**/ try{ fs.writeSync( 1, message ); }catch( e ){}
+  //c/ write( 1, message, strlen( message ) );
+}
+
 function FATAL( message : TxtC ) : boolean {
-  //c/ native_exit_status = 1;
-  debugger;
-  // Simplified version during bootstrap
-  if( bootstrapping ){
-    trace( S()+ "\nFATAL: " + message + NL );
-    return false;
-  }
-  // Display error and stacks
-  const auto_ = S()
-  + "\nFATAL: " + message
-  + " at " + tag_as_text( traced_file )
-  + ":" + N( traced_line )
-  + ":" + N( traced_column );
-  trace_context( auto_ );
-  debugger;
-  // 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
-  // An UNHANDLED root failure is not a successful CLI execution. Mark the
-  // host exit status without calling process.exit(), so long-lived hosts
-  // can still complete their own cleanup and the VM can report the fault.
-  /**/ if( typeof process !== "undefined" ){ process.exitCode = 1; }
-  // Clear stack & get back to eval loop
-  primitive_clear_data();
-  primitive_clear_control();
-  // ToDo: should push something to get back to eval loop?
-  IP = 0;
-  return false;
+  fatal_report( "\nFATAL: " );
+  fatal_report( message );
+  fatal_report( "\n" );
+  /**/ process.exit( 1 );
+  //c/ _Exit( 1 );
 }
 
 
@@ -19453,7 +19440,12 @@ function terminate_language_error(){
     IP = get_definition( tag_l9_uncaught_error );
     return;
   }
-  drop();
+  // This is a language-level failure: the VM is still coherent enough
+  // to collect its diagnostic before invoking the minimal host boundary.
+  fatal_report( S()+ "\nTerminal context at " + tag_as_text( traced_file )
+    + ":" + N( traced_line ) + ":" + N( traced_column )
+    + NL + dump_stacks()
+    + "\nIP: " + inox_machine_code_cell_as_text( IP ) + NL );
   FATAL( text );
 }
 
@@ -19471,7 +19463,7 @@ function fatal_hook_pending() : boolean {
 
 function primitive_vm_fatal_finish(){
   const diagnostic = ACTOR_control_stack + 2 * ONE;
-  if( info_of( diagnostic ) != 0 )bug( cell_as_text( diagnostic ) );
+  if( info_of( diagnostic ) != 0 )fatal_report( cell_as_text( diagnostic ) );
   copy_cell( ACTOR_control_stack + ONE, push() );
   terminate_language_error();
 }
