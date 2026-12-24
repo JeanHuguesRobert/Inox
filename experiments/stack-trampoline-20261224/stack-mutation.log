@@ -1,0 +1,7 @@
+cli-stdlib.nox (basic old-school) loadedPASS stack mutation ownership
+
+checked cli-stdlib.nox (basic old-school) loadedPASS stack mutation ownership
+
+static cli-stdlib.nox (basic old-school) loadedPASS stack mutation ownership
+
+Stack mutation ownership: 22 scenarios per runtime (66 total), plus checked empty errors and 3 fixed-full refusals

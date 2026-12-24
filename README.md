@@ -59,6 +59,7 @@ The corpus's **Rossignol criterion** — a dispositif is a valid procedural stab
 
 - [`research/index.md`](research/index.md) — generated document catalog
 - [`research/corpus-status.md`](research/corpus-status.md) — generated status, backlinks, and navigation checks
+- [`research/inox-stack-trampoline.md`](research/inox-stack-trampoline.md) — experimental return trampoline: a collection as an execution stack, with ordinary continuations and measured boundary costs
 - [`research/inox-spec.md`](research/inox-spec.md) — language-design reference, including historical design passages
 - [`research/abstract-inox-contract.md`](research/abstract-inox-contract.md) — common observable semantics across materializations
 - [`research/inox-images-lineages-and-hibernation.md`](research/inox-images-lineages-and-hibernation.md) — portable semantic images and native materializations

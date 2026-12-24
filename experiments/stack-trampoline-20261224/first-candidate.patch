@@ -1,0 +1,288 @@
+--- a/lib/inox.ts
++++ b/lib/inox.ts
+@@ -6517,6 +6517,18 @@
+  */
+ 
+ const tag_extension_length = tag( "extension-length" );
++// A collection's length header is temporarily owned by the execution
++// context. Ordinary collection access must not mutate it through an alias.
++const tag_executing_stack = tag( "executing-stack" );
++
++function collection_payload( stk : Area ) : Area {
++  const ptr = stack_is_extended( stk ) ? value_of( stk ) : stk;
++  if( name_of( ptr ) == tag_executing_stack ){
++    FATAL( "collection is an active execution stack" );
++    return 0;
++  }
++  return ptr;
++}
+ 
+ function stack_allocate( len : Length ) : Cell {
+ // Allocate a stack of length len
+@@ -6549,15 +6561,9 @@
+ 
+ function stack_clear( stk : Area ){
+ // Empty the entire stack, don't deallocate it however
+-  let ptr;
++  const ptr = collection_payload( stk );
+   let len;
+   let ii;
+-  // Dereference if stack is extended
+-  if( stack_is_extended( stk ) ){
+-    ptr = value_of( stk );
+-  }else{
+-    ptr = stk;
+-  }
+   // First cell is the length of the stack
+   de&&mand_integer( ptr );
+   len = value_of( ptr );
+@@ -6606,16 +6612,9 @@
+ 
+ 
+ function stack_length( stk : Area ) : Length {
+-// Return the length of a stack, ie the number of attributes
+-  // This does not include the first cell that holds the length itself
+-  let len;
+-  if( stack_is_extended( stk ) ){
+-    de&&mand_integer( value_of( stk ) );
+-    len = value_of( value_of( stk ) );
+-  }else{
+-    de&&mand_integer( stk );
+-    len = value_of( stk );
+-  }
++  const ptr = collection_payload( stk );
++  de&&mand_integer( ptr );
++  const len = value_of( ptr );
+   de&&mand( len >= 0 );
+   return len;
+ }
+@@ -6634,13 +6633,7 @@
+ 
+ 
+ function stack_set_length( stk : Area, len : Length ){
+-// Set the length of a stack
+-  // ToDo: what about overflow?
+-  if( stack_is_extended( stk ) ){
+-    set_value( value_of( stk ), len );
+-  }else{
+-    set_value( stk, len );
+-  }
++  set_value( collection_payload( stk ), len );
+ }
+ 
+ 
+@@ -6708,14 +6701,7 @@
+ 
+ 
+ function stack_peek( stk : Area ) : Cell {
+-// Peek at the top of a stack, ie the last cell
+-  let ptr;
+-  if( stack_is_extended( stk ) ){
+-    ptr = value_of( stk );
+-  }else{
+-    ptr = stk;
+-  }
+-  // base + length works because cell 0 is the length
++  const ptr = collection_payload( stk );
+   return ptr + value_of( ptr ) * ONE;
+ }
+ 
+@@ -6927,8 +6913,8 @@
+ 
+ function stack_resize( stk : Area, len : Length ) : Cell {
+ // Return a copy of a stack with a new capacity, clear the old stack
++  let max = stack_length( stk );
+   const new_stack = stack_allocate( len );
+-  let max = stack_length( stk );
+   // Truncate if new length is smaller
+   if( len < max ){
+     max = len;
+@@ -6959,8 +6945,9 @@
+ 
+ function stack_extend( stk : Area, len : Length ){
+ // Extend a stack with a new capacity if needed, clear the old stack
++  const old_length = stack_length( stk );
+   if( len <= stack_capacity( stk ) ){
+-    if( len > stack_length( stk ) ){
++    if( len > old_length ){
+       stack_set_length( stk, len );
+     }
+     return;
+@@ -9000,6 +8987,10 @@
+  */
+ function actor_save_context(){
+ // Save context (ip, tos, csp) of current actor
++  if( ACTOR_data_stack != reference_of( ACTOR + ONE ) ){
++    FATAL( "actor save: borrowed data stack requires stack.leave" );
++    return;
++  }
+   check_de&&mand_actor( ACTOR );
+   mand( TOS >= ACTOR_data_stack && TOS < ACTOR_data_stack_limit
+      && CSP >= ACTOR_control_stack && CSP < ACTOR_control_stack_limit );
+@@ -15961,6 +15952,7 @@
+ function primitive_extend_object(){
+ // Turn a fixed object into an extensible one, preserving its identity.
+   const obj = reference_of( TOS );
++  collection_payload( obj );
+   // Consume the receiver even when already extensible.
+   if( is_a_reference( obj ) ){
+     drop();
+@@ -15998,9 +15990,7 @@
+ 
+   // Dereference before deriving the payload bound. Absence is a valid
+   // outcome of object.?@ even in fast mode, so never scan past the area.
+-  if( type_of( ptr ) == type_reference ){
+-    ptr = reference_of( ptr );
+-  }
++  ptr = collection_payload( ptr );
+   const end = ptr + object_length( ptr ) * ONE;
+   ptr += ONE;
+   while( ptr < end ){
+@@ -16151,12 +16141,7 @@
+  */
+ 
+ function dereference_top() : Cell {
+-  const target = reference_of( TOS );
+-  if( type_of( target ) == type_reference ){
+-    check_de&&mand( area_length( target ) >= 1 );
+-    return value_of( target );
+-  }
+-  return target;
++  return collection_payload( reference_of( TOS ) );
+ }
+ 
+ 
+@@ -16459,56 +16444,101 @@
+  *  stack.enter - swith stack to the stack of an object
+  */
+ 
++// #42 — 2026-12-24, GPT-6.2 under Jean Hugues Noel Robert.
++// A normal return uses the existing continuation protocol. Only the
++// stack-switch boundary knows about the saved registers and ownership.
+ const tag_stack_base  = tag( "stack-base" );
+ const tag_stack_limit = tag( "stack-limit" );
+ const tag_stack_top   = tag( "stack-top" );
+-
++const tag_stack_owner = tag( "stack-owner" );
++const tag_stack_leave = tag( "stack.leave" );
+ 
+ function primitive_stack_enter(){
+-
+-  let target = pop_reference();
+-  if( is_a_reference( target ) ){
+-    target = reference_of( target );
+-  }
+-
++  if( TOS <= ACTOR_data_stack || ! is_a_reference( TOS ) ){
++    FATAL( "stack.enter: expected collection" );
++    return;
++  }
++  const owner = reference_of( TOS );
++  // The supported representation has a real length header, rather than
++  // an arbitrary object or one of the actor's permanent execution stacks.
++  if( area_tag( owner ) != tag_stack ){
++    FATAL( "stack.enter: invalid collection" );
++    return;
++  }
++  const target = stack_is_extended( owner ) ? reference_of( owner ) : owner;
+   const length = value_of( target );
+-  if( length == 0 ){
+-    FATAL( "stack-enter, empty stack" );
++  const capacity = stack_capacity( target );
++  if( name_of( target ) != tag_extension_length || type_of( target ) != type_integer
++  || length < 0 || length > capacity
++  || capacity <= 0 || target == ACTOR_data_stack ){
++    FATAL( "stack.enter: invalid collection" );
+     return;
+   }
+-
++  if( ! reserve_actor_stack( true, 5 ) )return;
++  // Transfer the receiver Cell, not just its address. The owner pins the
++  // collection, including its backing if it is extensible.
++  const receiver = pop();
+   CSP += ONE;
+-  set( CSP, type_reference, tag_stack_base, ACTOR_data_stack );
+-  area_lock( ACTOR_data_stack );
+-
+-  ACTOR_data_stack = target;
++  set( CSP, type_integer, tag_stack_base, ACTOR_data_stack );
+   CSP += ONE;
+   set( CSP, type_integer, tag_stack_limit, ACTOR_data_stack_limit );
+-
+-  ACTOR_data_stack_limit = target + to_cell( area_size( target ) );
+   CSP += ONE;
+   set( CSP, type_integer, tag_stack_top, TOS );
++  CSP += ONE;
++  move_cell( receiver, CSP );
++  set_name( CSP, tag_stack_owner );
++  defer( tag_on_return, definition_of( tag_stack_leave ) );
++  set_name( target, tag_executing_stack );
++  ACTOR_data_stack = target;
++  ACTOR_data_stack_limit = target + capacity * ONE;
+   TOS = target + length * ONE;
+-
+ }
+ primitive( "stack.enter", primitive_stack_enter );
+ 
+-
+-/*
+- *  stack.leave - revert to the previous data stack
+- */
+-
+ function primitive_stack_leave(){
+-
+-  TOS = eat_reference( CSP );
+-  CSP -= ONE;
+-
+-  ACTOR_data_stack_limit = eat_integer( CSP );
+-  CSP -= ONE;
+-
+-  ACTOR_data_stack = eat_integer( CSP );
+-  CSP -= ONE;
+-
++  // Ordinary return has consumed the on-return continuation. Explicit
++  // leave cancels it. Existing nonlocal exits instead leave a pending
++  // value and a resume continuation above the same saved context.
++  let frame = CSP;
++  let pending = false;
++  if( type_of( frame ) == type_verb ){
++    const n = name_of( frame );
++    if( n == tag_on_return && value_of( frame ) == definition_of( tag_stack_leave ) ){
++      reset( frame );
++      frame -= ONE;
++    }else if( n == tag_jump_resume || n == tag( "guard-resume-raise" ) ){
++      pending = true;
++      frame -= 2 * ONE;
++    }
++  }
++  if( frame < ACTOR_control_stack + 4 * ONE
++  || name_of( frame ) != tag_stack_owner || ! is_a_reference( frame )
++  || name_of( frame - ONE ) != tag_stack_top || type_of( frame - ONE ) != type_integer
++  || name_of( frame - 2 * ONE ) != tag_stack_limit || type_of( frame - 2 * ONE ) != type_integer
++  || name_of( frame - 3 * ONE ) != tag_stack_base || type_of( frame - 3 * ONE ) != type_integer
++  || TOS < ACTOR_data_stack || TOS > ACTOR_data_stack_limit ){
++    FATAL( "stack.leave: invalid stack context" );
++    return;
++  }
++  const owner = reference_of( frame );
++  const target = stack_is_extended( owner ) ? reference_of( owner ) : owner;
++  if( target != ACTOR_data_stack || name_of( target ) != tag_executing_stack ){
++    FATAL( "stack.leave: backing changed during execution" );
++    return;
++  }
++  set_value( target, ( TOS - target ) / ONE );
++  set_name( target, tag_extension_length );
++  TOS = eat_integer( frame - ONE );
++  ACTOR_data_stack_limit = eat_integer( frame - 2 * ONE );
++  ACTOR_data_stack = eat_integer( frame - 3 * ONE );
++  clear( frame );
++  CSP = frame - 4 * ONE;
++  if( pending ){
++    // Preserve the existing unwinder's owned reason / jump target and
++    // resume IP. No additional unwinder or dispatch rule is necessary.
++    move_cells( frame + ONE, CSP + ONE, 2 );
++    CSP += 2 * ONE;
++  }
+ }
+ primitive( "stack.leave", primitive_stack_leave );
+ 

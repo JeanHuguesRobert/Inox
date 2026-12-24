@@ -1,0 +1,294 @@
+diff --git a/lib/inox.ts b/lib/inox.ts
+index 2110156..e1386a5 100644
+--- a/lib/inox.ts
++++ b/lib/inox.ts
+@@ -6517,6 +6517,18 @@ let init_area_allocator_done = init_area_allocator();
+  */
+ 
+ const tag_extension_length = tag( "extension-length" );
++// A collection's length header is temporarily owned by the execution
++// context. Ordinary collection access must not mutate it through an alias.
++const tag_executing_stack = tag( "executing-stack" );
++
++function collection_payload( stk : Area ) : Area {
++  const ptr = stack_is_extended( stk ) ? value_of( stk ) : stk;
++  if( name_of( ptr ) == tag_executing_stack ){
++    FATAL( "collection is an active execution stack" );
++    return 0;
++  }
++  return ptr;
++}
+ 
+ function stack_allocate( len : Length ) : Cell {
+ // Allocate a stack of length len
+@@ -6926,6 +6938,7 @@ function stack_contains_tag( stk : Area, tag : Tag ) : boolean {
+ 
+ 
+ function stack_resize( stk : Area, len : Length ) : Cell {
++  collection_payload( stk );
+ // Return a copy of a stack with a new capacity, clear the old stack
+   const new_stack = stack_allocate( len );
+   let max = stack_length( stk );
+@@ -9000,6 +9013,10 @@ function make_actor( ip : Cell ) : Cell {
+  */
+ function actor_save_context(){
+ // Save context (ip, tos, csp) of current actor
++  if( ACTOR_data_stack != reference_of( ACTOR + ONE ) ){
++    FATAL( "actor save: borrowed data stack requires stack.leave" );
++    return;
++  }
+   check_de&&mand_actor( ACTOR );
+   mand( TOS >= ACTOR_data_stack && TOS < ACTOR_data_stack_limit
+      && CSP >= ACTOR_control_stack && CSP < ACTOR_control_stack_limit );
+@@ -15961,6 +15978,7 @@ primitive( "make.extensible-object", primitive_make_extensible_object );
+ function primitive_extend_object(){
+ // Turn a fixed object into an extensible one, preserving its identity.
+   const obj = reference_of( TOS );
++  collection_payload( obj );
+   // Consume the receiver even when already extensible.
+   if( is_a_reference( obj ) ){
+     drop();
+@@ -15998,9 +16016,7 @@ function object_get( ptr : Cell, n : Tag ) : Cell {
+ 
+   // Dereference before deriving the payload bound. Absence is a valid
+   // outcome of object.?@ even in fast mode, so never scan past the area.
+-  if( type_of( ptr ) == type_reference ){
+-    ptr = reference_of( ptr );
+-  }
++  ptr = collection_payload( ptr );
+   const end = ptr + object_length( ptr ) * ONE;
+   ptr += ONE;
+   while( ptr < end ){
+@@ -16151,12 +16167,7 @@ operator_primitive( "in?", primitive_is_in );
+  */
+ 
+ function dereference_top() : Cell {
+-  const target = reference_of( TOS );
+-  if( type_of( target ) == type_reference ){
+-    check_de&&mand( area_length( target ) >= 1 );
+-    return value_of( target );
+-  }
+-  return target;
++  return collection_payload( reference_of( TOS ) );
+ }
+ 
+ 
+@@ -16241,6 +16252,7 @@ function primitive_stack_push(){
+   const target_cell = TOS;
+   const value_cell = TOS - ONE;
+   const target = reference_of( target_cell );
++  collection_payload( target );
+   stack_push( target, value_cell );
+   clear( target_cell );
+   TOS -= 2 * ONE;
+@@ -16371,6 +16383,7 @@ primitive( "stack.capacity", primitive_stack_capacity );
+ 
+ function primitive_stack_duplicate(){
+   const target = reference_of( TOS );
++  collection_payload( target );
+   const length = stack_length( target );
+   if( check_de && length == 0 ){
+     FATAL( "stack.duplicate, empty stack" );
+@@ -16407,6 +16420,7 @@ primitive( "stack.top", primitive_stack_top );
+  */
+ 
+ function primitive_stack_clear(){
++  collection_payload( reference_of( TOS ) );
+   stack_clear( reference_of( TOS ) );
+   drop();
+ }
+@@ -16459,56 +16473,101 @@ primitive( "stack.swap-nice", primitive_stack_swap_nice );
+  *  stack.enter - swith stack to the stack of an object
+  */
+ 
++// #42 — 2026-12-24, GPT-6.2 under Jean Hugues Noel Robert.
++// A normal return uses the existing continuation protocol. Only the
++// stack-switch boundary knows about the saved registers and ownership.
+ const tag_stack_base  = tag( "stack-base" );
+ const tag_stack_limit = tag( "stack-limit" );
+ const tag_stack_top   = tag( "stack-top" );
+-
++const tag_stack_owner = tag( "stack-owner" );
++const tag_stack_leave = tag( "stack.leave" );
+ 
+ function primitive_stack_enter(){
+-
+-  let target = pop_reference();
+-  if( is_a_reference( target ) ){
+-    target = reference_of( target );
++  if( TOS <= ACTOR_data_stack || ! is_a_reference( TOS ) ){
++    FATAL( "stack.enter: expected collection" );
++    return;
+   }
+-
++  const owner = reference_of( TOS );
++  // The supported representation has a real length header, rather than
++  // an arbitrary object or one of the actor's permanent execution stacks.
++  if( area_tag( owner ) != tag_stack ){
++    FATAL( "stack.enter: invalid collection" );
++    return;
++  }
++  const target = stack_is_extended( owner ) ? reference_of( owner ) : owner;
+   const length = value_of( target );
+-  if( length == 0 ){
+-    FATAL( "stack-enter, empty stack" );
++  const capacity = stack_capacity( target );
++  if( name_of( target ) != tag_extension_length || type_of( target ) != type_integer
++  || length < 0 || length > capacity
++  || capacity <= 0 || target == ACTOR_data_stack ){
++    FATAL( "stack.enter: invalid collection" );
+     return;
+   }
+-
++  if( ! reserve_actor_stack( true, 5 ) )return;
++  // Transfer the receiver Cell, not just its address. The owner pins the
++  // collection, including its backing if it is extensible.
++  const receiver = pop();
+   CSP += ONE;
+-  set( CSP, type_reference, tag_stack_base, ACTOR_data_stack );
+-  area_lock( ACTOR_data_stack );
+-
+-  ACTOR_data_stack = target;
++  set( CSP, type_integer, tag_stack_base, ACTOR_data_stack );
+   CSP += ONE;
+   set( CSP, type_integer, tag_stack_limit, ACTOR_data_stack_limit );
+-
+-  ACTOR_data_stack_limit = target + to_cell( area_size( target ) );
+   CSP += ONE;
+   set( CSP, type_integer, tag_stack_top, TOS );
++  CSP += ONE;
++  move_cell( receiver, CSP );
++  set_name( CSP, tag_stack_owner );
++  defer( tag_on_return, definition_of( tag_stack_leave ) );
++  set_name( target, tag_executing_stack );
++  ACTOR_data_stack = target;
++  ACTOR_data_stack_limit = target + capacity * ONE;
+   TOS = target + length * ONE;
+-
+ }
+ primitive( "stack.enter", primitive_stack_enter );
+ 
+-
+-/*
+- *  stack.leave - revert to the previous data stack
+- */
+-
+ function primitive_stack_leave(){
+-
+-  TOS = eat_reference( CSP );
+-  CSP -= ONE;
+-
+-  ACTOR_data_stack_limit = eat_integer( CSP );
+-  CSP -= ONE;
+-
+-  ACTOR_data_stack = eat_integer( CSP );
+-  CSP -= ONE;
+-
++  // Ordinary return has consumed the on-return continuation. Explicit
++  // leave cancels it. Existing nonlocal exits instead leave a pending
++  // value and a resume continuation above the same saved context.
++  let frame = CSP;
++  let pending = false;
++  if( type_of( frame ) == type_verb ){
++    const n = name_of( frame );
++    if( n == tag_on_return && value_of( frame ) == definition_of( tag_stack_leave ) ){
++      reset( frame );
++      frame -= ONE;
++    }else if( n == tag_jump_resume || n == tag( "guard-resume-raise" ) ){
++      pending = true;
++      frame -= 2 * ONE;
++    }
++  }
++  if( frame < ACTOR_control_stack + 4 * ONE
++  || name_of( frame ) != tag_stack_owner || ! is_a_reference( frame )
++  || name_of( frame - ONE ) != tag_stack_top || type_of( frame - ONE ) != type_integer
++  || name_of( frame - 2 * ONE ) != tag_stack_limit || type_of( frame - 2 * ONE ) != type_integer
++  || name_of( frame - 3 * ONE ) != tag_stack_base || type_of( frame - 3 * ONE ) != type_integer
++  || TOS < ACTOR_data_stack || TOS > ACTOR_data_stack_limit ){
++    FATAL( "stack.leave: invalid stack context" );
++    return;
++  }
++  const owner = reference_of( frame );
++  const target = stack_is_extended( owner ) ? reference_of( owner ) : owner;
++  if( target != ACTOR_data_stack || name_of( target ) != tag_executing_stack ){
++    FATAL( "stack.leave: backing changed during execution" );
++    return;
++  }
++  set_value( target, ( TOS - target ) / ONE );
++  set_name( target, tag_extension_length );
++  TOS = eat_integer( frame - ONE );
++  ACTOR_data_stack_limit = eat_integer( frame - 2 * ONE );
++  ACTOR_data_stack = eat_integer( frame - 3 * ONE );
++  clear( frame );
++  CSP = frame - 4 * ONE;
++  if( pending ){
++    // Preserve the existing unwinder's owned reason / jump target and
++    // resume IP. No additional unwinder or dispatch rule is necessary.
++    move_cells( frame + ONE, CSP + ONE, 2 );
++    CSP += 2 * ONE;
++  }
+ }
+ primitive( "stack.leave", primitive_stack_leave );
+ 
+@@ -16812,6 +16871,7 @@ function indexed_put( name : ConstText ){
+   const value_cell = TOS - ONE;
+   const index_cell = TOS - 2 * ONE;
+   const outer = reference_of( array_cell );
++  collection_payload( outer );
+   const length = stack_length( outer );
+   let index = value_of( index_cell );
+   if( index < 0 )index += length;
+@@ -17051,10 +17111,7 @@ function primitive_map_nice_get(){
+     clear_top();    // turn the key cell into void
+     return;
+   }
+-  let map = value_of( map_cell );
+-  if( is_a_reference( map ) ){
+-    map = value_of( map );
+-  }
++  const map = collection_payload( value_of( map_cell ) );
+   // First cell is the length of the map
+   if( ! is_an_integer( map ) ){
+     drop();
+@@ -17141,6 +17198,7 @@ function primitive_set_put(){
+ // ( set named-value -- )
+   const set_cell = TOS - ONE;
+   check_de&&mand_reference( set_cell );
++  collection_payload( reference_of( set_cell ) );
+   set_put_cell( reference_of( set_cell ), TOS );
+   clear( set_cell );
+   TOS -= 2 * ONE;
+@@ -17157,6 +17215,7 @@ function primitive_set_get(){
+   const set_cell = TOS - ONE;
+   check_de&&mand_reference( set_cell );
+   check_de&&mand_tag( TOS );
++  collection_payload( reference_of( set_cell ) );
+   const found = stack_lookup_by_tag( reference_of( set_cell ), value_of( TOS ) );
+   if( !found )FATAL( "set.get, key not found" );
+   // Acquire the result before consuming the potentially sole receiver.
+@@ -17175,6 +17234,7 @@ const tag_set_length = tag( "set.length" );
+ 
+ function primitive_set_length(){
+   check_de&&mand_reference( TOS );
++  collection_payload( reference_of( TOS ) );
+   const length = stack_length( reference_of( TOS ) );
+   clear_top();
+   set_top_integer( tag_set_length, length );
+@@ -17188,6 +17248,8 @@ primitive( "set.length", primitive_set_length );
+ 
+ // Merge source into destination, keeping the source alive throughout.
+ function set_merge( source : Area, target : Area ){
++  collection_payload( source );
++  collection_payload( target );
+   if( source == target )return;
+   const length = stack_length( source );
+   for( let ii = 0; ii < length; ii++ ){
+@@ -17233,6 +17295,8 @@ function primitive_set_intersection(){
+   check_de&&mand_reference( TOS );
+   const source = reference_of( TOS - ONE );
+   const target = reference_of( TOS );
++  collection_payload( source );
++  collection_payload( target );
+   if( source != target ){
+     let length = stack_length( target );
+     let ii = 0;

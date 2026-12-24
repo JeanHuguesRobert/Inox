@@ -1,0 +1,57 @@
+JS fixed
+JS extensible
+JS nested
+JS sole-owner
+JS trampoline
+JS automatic return
+JS explicit return
+JS raise crosses stack return
+JS break crosses stack return
+JS nested raise crosses two returns
+JS long-jump crosses stack return
+JS finalizer ordering across stack return
+JS refusal alias write
+JS refusal alias clear
+JS refusal recursive enter
+JS refusal ancestor reentry
+JS refusal wrong type
+JS refusal suspension while borrowed
+JS refusal alias duplicate
+normal fixed
+normal extensible
+normal nested
+normal sole-owner
+normal trampoline
+normal automatic return
+normal explicit return
+normal raise crosses stack return
+normal break crosses stack return
+normal nested raise crosses two returns
+normal long-jump crosses stack return
+normal finalizer ordering across stack return
+normal refusal alias write
+normal refusal alias clear
+normal refusal recursive enter
+normal refusal ancestor reentry
+normal refusal wrong type
+normal refusal suspension while borrowed
+normal refusal alias duplicate
+fast fixed
+fast extensible
+fast nested
+fast sole-owner
+fast trampoline
+fast automatic return
+fast explicit return
+fast raise crosses stack return
+fast break crosses stack return
+fast nested raise crosses two returns
+fast long-jump crosses stack return
+fast finalizer ordering across stack return
+fast refusal alias write
+fast refusal alias clear
+fast refusal recursive enter
+fast refusal ancestor reentry
+fast refusal wrong type
+fast refusal suspension while borrowed
+fast refusal alias duplicate

@@ -1,0 +1,43 @@
+{
+  "base_commit": "54101c91a89a117c5aeb4674537807b4f8dc4f8d",
+  "source_sha256": {
+    "baseline": "dec0fb41204d1b6658be4a91b20fba6c75d55e3f91b7ee5bb96dc515bdae26f2",
+    "first_candidate": "86f25118615ef11d0cc650baadf4268ee9bdec21a39211180b458e83466b7cfa",
+    "optimized_candidate": "788137bbade2b216ebeca9078a864d4046679846d2b5c78d0af404f3f26a71af"
+  },
+  "runtime_source_sha256": "1f6d37208f30d5606cfa3a6e30a78f09fee863f3275e96599d9b281533826ca6",
+  "test_sha256": "4612825bbce5605b800673840149781aee5ef89dd1e9f6b8e21274dec338374c",
+  "host": "Fracta2, ARM64, GCC 13.3, CPU 1",
+  "flags": [
+    "-std=c++17",
+    "-O3",
+    "-DINOX_FAST"
+  ],
+  "order": [
+    "baseline",
+    "candidate",
+    "candidate",
+    "baseline"
+  ],
+  "samples_per_profile": 10,
+  "instrumentation": false,
+  "qualification": {
+    "profiles": [
+      "historical JS",
+      "native Normal",
+      "native Fast"
+    ],
+    "positive_per_profile": 12,
+    "expected_refusals_per_profile": 7,
+    "total": 57,
+    "stack_mutation": 66,
+    "growth_threshold": 16,
+    "target_generation": "pass",
+    "earlier_candidate_only": {
+      "CLI": 30,
+      "actor_relocation": 9,
+      "guarded_callbacks": 12
+    },
+    "loop_control": "incomplete after 90s aggregate timeout"
+  }
+}
