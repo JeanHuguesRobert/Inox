@@ -1,0 +1,876 @@
+{
+  "base": "5d73b84482a5f82d3c6f806772e1748b8e471ebd",
+  "integrated": "44e2720b25991732c49d5589599b75f4450fa38a",
+  "total": {
+    "tests": 334,
+    "pass": 329,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 5,
+    "todo": 0
+  },
+  "jobs": [
+    {
+      "id": "quick-suites",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "experiments/javascript-inox/browser-select-field.test.js",
+        "experiments/javascript-inox/captured-graph.test.js",
+        "experiments/javascript-inox/compiler-image.test.js",
+        "experiments/javascript-inox/definition-image.test.js",
+        "experiments/javascript-inox/definition-source.test.js",
+        "experiments/javascript-inox/graph-cache.test.js",
+        "experiments/javascript-inox/graph-chain.test.mjs",
+        "experiments/javascript-inox/graph-continuation.test.js",
+        "experiments/javascript-inox/graph-event-wait.test.mjs",
+        "experiments/javascript-inox/graph-handler.test.js",
+        "experiments/javascript-inox/host-events.test.mjs",
+        "experiments/javascript-inox/lexer-image.test.js",
+        "experiments/javascript-inox/lexer-quoted.test.js",
+        "tools/web-table/render.test.mjs"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 2432,
+      "status": "passed",
+      "log_sha256": "20df8aedd19a6cc8ac35003b62962d0c923067ce8bb846ed77ef99648f2c430e"
+    },
+    {
+      "id": "toy-runner",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "experiments/javascript-inox/toy-runner.test.js"
+      ],
+      "execution_ms": 10000,
+      "counts": {
+        "tests": 15,
+        "pass": 15,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 217,
+      "status": "passed",
+      "log_sha256": "982651b8430ec27ebd57fd70f6eea055f63ffab972b0e37a9d3a7f7f24e5a835"
+    },
+    {
+      "id": "host-image",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "tools/inox-image/test.mjs"
+      ],
+      "execution_ms": 5000,
+      "counts": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 215,
+      "status": "passed",
+      "log_sha256": "eabc00e1ccbac463df2a59bd2618f323c45ca7df3071873b07f323cee08f61aa"
+    },
+    {
+      "id": "l9-first-four",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(canonical method text name|canonical method tag|canonical method definition|caller continues)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 25000,
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 6615,
+      "status": "passed",
+      "log_sha256": "03d413e0a1ead720c14ce818153b623b94dea6283f5d3296ea2f38652994b5ed"
+    },
+    {
+      "id": "l9-00",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:method\\ redefinition|canonical\\ receiver\\ method|receiver\\ method\\ reused|canonical\\ attribute\\ getter\\ setter|object\\ reference\\ sharing|object\\ instance\\ isolation)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 9542,
+      "status": "passed",
+      "log_sha256": "8fb0322b4b0503a987962d82f321e3e2ac095e8eaa89272be4a1073b59e7680c"
+    },
+    {
+      "id": "l9-01",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:named\\ field\\ lookup|object\\ class\\ versus\\ Cell\\ name|local\\ name\\ preserved\\ on\\ update|local\\ name\\ on\\ postfix\\ read|two\\ fields|canonical\\ make)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 11064,
+      "status": "passed",
+      "log_sha256": "279d7465521cba922aee23ca2deb45d6d68cb0ffd27f8c7986f571a91e2a0451"
+    },
+    {
+      "id": "l9-02",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:make\\ preserves\\ caller\\ data|independent\\ maker\\ instances|nested\\ construction|empty\\ object\\ class|extend\\ preserves\\ aliases|repeat\\ extend\\ preserves\\ fields)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 12808,
+      "status": "passed",
+      "log_sha256": "6fbc5ec9460d82501005a60c6889d4b83d6efceb6bab35b16698bc81a037c931"
+    },
+    {
+      "id": "l9-03",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:extend\\ then\\ grow|alias\\ observes\\ grown\\ object|grow\\ empty\\ object|modify\\ grown\\ object|control\\ data\\ save|with\\-length\\ preserves\\ fields)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 8984,
+      "status": "passed",
+      "log_sha256": "0948732a921376deecb87050539f388c0d4eaa557b815a480a03940f90565168"
+    },
+    {
+      "id": "l9-04",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:attach|attached\\ block\\ reused|define\\ verb|attach\\ receiver\\ block|L9\\ inherited\\ dispatch|L9\\ inherited\\ method\\ name)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 9169,
+      "status": "passed",
+      "log_sha256": "678f7341a958227c94b8c6a62714e5ad506efa1c2d96ea2b1b3562c93bd4f73a"
+    },
+    {
+      "id": "l9-05",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:L9\\ override|L9\\ two\\-level\\ inheritance|L9\\ redefinition\\ after\\ cache\\ clear|L9\\ metaclass\\ rebuild\\ preserves\\ parent|L9\\ reflection\\ on\\ inherited\\ method|L9\\ reflection\\ on\\ absent\\ method)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 15121,
+      "status": "passed",
+      "log_sha256": "7fa5c83e63b54abd0dc36ea9d84a4635f3004c2a4c7d12442c389105341a189a"
+    },
+    {
+      "id": "l9-06",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:L9\\ inherited\\ attribute|L9\\ inherited\\ dispatch\\ resumes\\ caller)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 5452,
+      "status": "passed",
+      "log_sha256": "7a5108c32e5d653dbfd2ec0fda46c2517c70387acf43cc96cdb53065f46b28ea"
+    },
+    {
+      "id": "l9-other-00",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:shared\\ object\\ core:\\ dictionary\\ enumeration\\ contains\\ named\\ definitions|shared\\ object\\ core:\\ named\\ class\\ refresh\\ rebuilds\\ metaclass|shared\\ object\\ core:\\ all\\-class\\ refresh\\ rebuilds\\ metaclass|shared\\ object\\ core:\\ registered\\ root\\ thing\\ class|shared\\ object\\ core:\\ registered\\ map\\ class|shared\\ object\\ core:\\ primitive\\ integer\\ method\\ reflection|shared\\ object\\ core:\\ primitive\\ integer\\ missing\\ method\\ reflection|shared\\ object\\ core:\\ primitive\\ text\\ method\\ reflection)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 2,
+        "todo": 0
+      },
+      "elapsed_ms": 617,
+      "status": "passed",
+      "log_sha256": "7d103498ce1434ccac1632975d708bbb0fea28e5bf85694dc2f50138bbe962ae"
+    },
+    {
+      "id": "l9-other-01",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:shared\\ object\\ core:\\ root\\ thing\\ class\\ has\\ void\\ superclass|shared\\ object\\ core:\\ map\\ class\\ has\\ set\\ superclass|shared\\ object\\ core:\\ class\\ creation|shared\\ object\\ core:\\ instance\\ class\\ identity|shared\\ object\\ core:\\ instance\\ attribute|shared\\ object\\ core:\\ optional\\ object\\ attribute\\ returns\\ present\\ value|shared\\ object\\ core:\\ optional\\ attribute\\ preserves\\ sole\\-owner\\ referenced\\ value|shared\\ object\\ core:\\ optional\\ object\\ attribute\\ returns\\ void\\ if\\ missing)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 670,
+      "status": "passed",
+      "log_sha256": "ed26c6c59d1927eaaf1dbf71ae83ec54b6f0b275a6ff3fe6b57d4fa4a6e5f9fa"
+    },
+    {
+      "id": "l9-other-02",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:shared\\ object\\ core:\\ extension\\ is\\ idempotent|shared\\ object\\ core:\\ extended\\ object\\ counts\\ members|shared\\ object\\ core:\\ lookup\\ after\\ capacity\\ growth|shared\\ object\\ core:\\ setter\\ after\\ capacity\\ growth|shared\\ object\\ core:\\ aliases\\ survive\\ extension\\ and\\ growth|shared\\ object\\ core:\\ optional\\ missing\\ lookup\\ in\\ fast\\ mode|shared\\ object\\ core:\\ instance\\ attribute\\ setter|shared\\ object\\ core:\\ independent\\ instances)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 1,
+        "todo": 0
+      },
+      "elapsed_ms": 521,
+      "status": "passed",
+      "log_sha256": "c6f1d3f2f2512b9b96c66a969b1cf6d0bcbe3df682f2449744df1ef318739920"
+    },
+    {
+      "id": "l9-other-03",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:shared\\ object\\ core:\\ own\\ method|shared\\ object\\ core:\\ class\\-method\\ dispatch|shared\\ object\\ core:\\ receiver\\ bound\\ method|shared\\ object\\ core:\\ single\\ inheritance|shared\\ object\\ core:\\ child\\ metaclass\\ retains\\ declared\\ superclass|shared\\ object\\ core:\\ inherited\\ attribute\\ getter|shared\\ object\\ core:\\ inherited\\ attribute\\ setter|shared\\ object\\ core:\\ two\\-level\\ inheritance)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 569,
+      "status": "passed",
+      "log_sha256": "6db5e689ae143b57ad0f3bcaaa5ed1b8121e177cd243f0062121c4a98a86d8a5"
+    },
+    {
+      "id": "l9-other-04",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:shared\\ object\\ core:\\ override\\ inherited\\ method|shared\\ object\\ core:\\ sibling\\ classes\\ keep\\ their\\ methods|shared\\ object\\ core:\\ new\\ class\\ extension\\ changes\\ method|shared\\ object\\ core:\\ superclass\\ extension\\ invalidates\\ cache|shared\\ object\\ core:\\ late\\ parent\\ method\\ visible\\ in\\ subclass|shared\\ object\\ core:\\ method\\ introspection\\ for\\ own\\ method|shared\\ object\\ core:\\ method\\ introspection\\ for\\ inherited\\ method|shared\\ object\\ core:\\ method\\ introspection\\ for\\ absent\\ method)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 573,
+      "status": "passed",
+      "log_sha256": "31fa98a92c76791c48ff5ea5ef63a61721b201c38065ef6747d2ad78858629b8"
+    },
+    {
+      "id": "l9-other-05",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:shared\\ object\\ core:\\ method\\ lookup\\ keeps\\ caller\\ control\\ depth|shared\\ object\\ core:\\ multi\\-level\\ parent\\ update\\ invalidates\\ inherited\\ cache|shared\\ object\\ core:\\ repeated\\ inherited\\ dispatch\\ remains\\ iterative|canonical\\ L9\\ definitions\\ can\\ be\\ captured,\\ relocated\\ and\\ used\\ to\\ define\\ a\\ method|fixed\\ objects\\ retain\\ Cell\\ names,\\ identity\\ and\\ optional\\ missing\\ values|L9\\ registry\\ definition\\ images\\ relocate,\\ registry\\ state\\ initialized\\ separately|global\\ declaration\\ and\\ update\\ use\\ native\\ Cells|L9\\ missing\\ inherited\\ method\\ remains\\ observable)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 2,
+        "todo": 0
+      },
+      "elapsed_ms": 3196,
+      "status": "passed",
+      "log_sha256": "e64bff17843ae5d7abd359582112c259972fe74cf5eb478bc04a43984329e54c"
+    },
+    {
+      "id": "l9-other-06",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:shared\\ object\\ core:\\ missing\\ method\\ prevents\\ following\\ code|attach\\ executes\\ symbolic\\ and\\ bound\\ captured\\ verbs\\ as\\ historical\\ threaded\\ code|initialized\\ class\\ definitions\\ relocate\\ and\\ execute\\ without\\ a\\ host\\ class\\ registry|class\\ dispatch\\ preserves\\ control\\ depth\\ and\\ repeats\\ without\\ host\\ recursion|single\\ method\\ identity\\ preserves\\ redefinition)$",
+        "experiments/javascript-inox/l9-source.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 10306,
+      "status": "passed",
+      "log_sha256": "084b45da85256517cfaa822b952a9310069a5e8c5c6cc19a2867e4a69ed20278"
+    },
+    {
+      "id": "source-00",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ precondition|same\\ source:\\ zero\\ iterations|same\\ source:\\ postcondition|same\\ source:\\ postcondition\\ false|same\\ source:\\ until|same\\ source:\\ break\\-if|same\\ source:\\ break|same\\ source:\\ conditional\\ true)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 4713,
+      "status": "passed",
+      "log_sha256": "be22515f0ab07bd215087e16cc4ad63a1d8ff7f14c0047aa702d2fa101cda741"
+    },
+    {
+      "id": "source-01",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ conditional\\ false|same\\ source:\\ prefix\\ if\\ true|same\\ source:\\ prefix\\ if\\ false|same\\ source:\\ prefix\\ if\\ else\\ true|same\\ source:\\ prefix\\ if\\ else\\ false|same\\ source:\\ nested\\ conditional|same\\ source:\\ conditional\\ inside\\ loop|same\\ source:\\ nested)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 4106,
+      "status": "passed",
+      "log_sha256": "4cbef2ed3b63362bad650bd8dfbaf3042139986768f973212fd849edc5e17360"
+    },
+    {
+      "id": "source-02",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ resume\\ after\\ loop|same\\ source:\\ bounded\\ control\\ stack|same\\ source:\\ block\\ invocation|same\\ source:\\ nested\\ block|same\\ source:\\ block\\ reused|same\\ source:\\ local\\ read|same\\ source:\\ postfix\\ local\\ read|same\\ source:\\ block\\ reads\\ caller\\ local)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 2889,
+      "status": "passed",
+      "log_sha256": "e0a1e064df206d3f559c432389b94b7f51cad5f154e281f73ed4c3f27a0286b6"
+    },
+    {
+      "id": "source-03",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ block\\ updates\\ caller\\ local|same\\ source:\\ block\\ local\\ shadows|same\\ source:\\ conditional\\ local\\ shadows|same\\ source:\\ postfix\\ conditional\\ local\\ shadows|same\\ source:\\ with\\-it\\ explicit|same\\ source:\\ target\\ block|same\\ source:\\ target\\ local\\ read|same\\ source:\\ target\\ update)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 2230,
+      "status": "passed",
+      "log_sha256": "414ba29f4b81b503859a900a387d33d33d931803942106e7633bfdc7c97c0eb9"
+    },
+    {
+      "id": "source-04",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ nested\\ target\\ restoration|same\\ source:\\ resume\\ after\\ target\\ block|same\\ source:\\ target\\ scope\\ inside\\ conditional|same\\ source:\\ named\\ parameters|same\\ source:\\ named\\ parameters\\ suffix|same\\ source:\\ explicit\\ sentinel\\ and\\ invocation|same\\ source:\\ empty\\ parameter\\ list|same\\ source:\\ single\\ parameter)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 2279,
+      "status": "passed",
+      "log_sha256": "075fd197a8cea21a9adaaf0aca5afdcf24f96ba520c77dc44c68b9059c713225"
+    },
+    {
+      "id": "source-05",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ three\\ parameters|same\\ source:\\ nested\\ parameters|same\\ source:\\ duplicate\\ parameter\\ shadow|same\\ source:\\ parameter\\ update|same\\ source:\\ parameter\\ text\\ values|same\\ source:\\ preserve\\ caller\\ data|same\\ source:\\ parameters\\ inside\\ conditional|same\\ source:\\ eleven\\ parameters)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 2183,
+      "status": "passed",
+      "log_sha256": "db361d2e35dab161b25a792a1ac5840b5be6ad8f0a291bda7260d8fb4dd5247d"
+    },
+    {
+      "id": "source-06",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ primitive\\ via\\ tag|same\\ source:\\ primitive\\ via\\ tag\\.run|same\\ source:\\ primitive\\ via\\ text\\.run|same\\ source:\\ primitive\\ via\\ as\\-tag|same\\ source:\\ primitive\\ via\\ as\\-verb|same\\ source:\\ primitive\\ via\\ tag\\.to\\-verb|same\\ source:\\ missing\\ tag\\ no\\-op|same\\ source:\\ missing\\ run\\ tag\\ no\\-op)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 2229,
+      "status": "passed",
+      "log_sha256": "67ae2524d18f86008111238292fabd18e731e2e19080629480d86e71fe06c81e"
+    },
+    {
+      "id": "source-07",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:same\\ source:\\ missing\\ as\\-verb\\ void|same\\ source:\\ missing\\ tag\\.to\\-verb\\ void|same\\ source:\\ missing\\ text\\.as\\-verb\\ noop|same\\ source:\\ verb\\.run\\ retains\\ handle|same\\ source:\\ stored\\ block\\ conditional|same\\ source:\\ nested\\ scope\\ break|same\\ source:\\ stored\\ block\\ reused|same\\ source:\\ loop\\ locals\\ unwind\\ on\\ break)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 2133,
+      "status": "passed",
+      "log_sha256": "f50193c9a194a97e87ee357f3ace8fedcd4843aa446cefaa3787ffa40fb84b00"
+    },
+    {
+      "id": "source-08",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:malformed\\ structured\\ source\\ does\\ not\\ publish\\ definition|escaped\\ block\\ resolves\\ local\\ at\\ invocation,\\ not\\ definition,\\ including\\ relocated\\ image|local\\ scope\\ and\\ call\\ frames\\ are\\ cleaned\\ after\\ a\\ failed\\ invocation|invalid\\ parameter\\ calls\\ do\\ not\\ enter\\ body\\ or\\ leave\\ frames|dynamic\\ invocation\\ resolves\\ current\\ or\\ captured\\ definition,\\ including\\ relocated\\ caller|historical\\ definition\\ delimiters:\\ attached\\ dot\\ and\\ implicit\\ column\\-one\\ termination|definition\\ boundaries\\ preserve\\ decimal\\ literals\\ and\\ reject\\ unfinished\\ definitions|direct\\ class\\-qualified\\ method\\ dispatch\\ matches\\ historical\\ source)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 6781,
+      "status": "passed",
+      "log_sha256": "ec44bc56a790c470999ae2270a5526964899794bc9e28561f65c56f94af6e425"
+    },
+    {
+      "id": "source-09",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:unsupported\\ method\\ fallback\\ fails\\ rather\\ than\\ inventing\\ L9\\ semantics)$",
+        "experiments/javascript-inox/source-control.test.js"
+      ],
+      "execution_ms": 30000,
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 165,
+      "status": "passed",
+      "log_sha256": "1cef7a8a91bfd0f51c6c5f4237bf07e6a4d439d7f6c5b5514abff01aa73dccf5"
+    },
+    {
+      "id": "partial-00",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:block\\ partial\\ uses\\ the\\ historical\\ pop\\ order,\\ including\\ reuse\\ and\\ dynamic\\ scope|partial\\ shares\\ reference\\ identity\\ and\\ preserves\\ captured\\ Cell\\ metadata)$",
+        "experiments/javascript-inox/partial-capture.test.js"
+      ],
+      "execution_ms": 40000,
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 418,
+      "status": "passed",
+      "log_sha256": "817db2e480fac890405ae427b7d8244c789a09b8dc01ca0de28d481deb34a808"
+    },
+    {
+      "id": "partial-01",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:invalid\\ partial\\ inputs\\ do\\ not\\ allocate\\ capture\\ code\\ or\\ consume\\ operands|historical\\ heap\\ block\\ run\\ cleans\\ control\\ stack\\ before\\ continuation)$",
+        "experiments/javascript-inox/partial-capture.test.js"
+      ],
+      "execution_ms": 40000,
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 1874,
+      "status": "passed",
+      "log_sha256": "56f88dbb6712fa7c8a1adfb72ee4148faeef4d1d7fafc58981d3cf543bb2e98f"
+    },
+    {
+      "id": "partial-02",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:partial\\ invokes\\ symbolic,\\ bound\\ and\\ tag\\ targets\\ exactly\\ once|box\\ reads,\\ mutation\\ and\\ captures\\ preserve\\ shared\\ mutable\\ Cell\\ identity)$",
+        "experiments/javascript-inox/partial-capture.test.js"
+      ],
+      "execution_ms": 40000,
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 35745,
+      "status": "passed",
+      "log_sha256": "f092aa43be1dccaf6b6336f295bd6d5c31fd9ea142b310066a97b4af88f913c4"
+    },
+    {
+      "id": "partial-03",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:historical\\ fast\\ partial\\ preserves\\ late\\ and\\ bound\\ verb\\ targets)$",
+        "experiments/javascript-inox/partial-capture.test.js"
+      ],
+      "execution_ms": 40000,
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 3947,
+      "status": "passed",
+      "log_sha256": "853f7cacf77dae373fdf47529a1743b806434250206e6d07d24552962e2b8ea5"
+    },
+    {
+      "id": "compiled-host-00",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:full\\ compiled\\ runtime\\ parks\\ twice\\ inside\\ a\\ nested\\ ordinary\\ function|host\\ message\\ wakes\\ full\\ runtime,\\ preserves\\ typed\\ false\\ and\\ zero|native\\ Task\\ wait\\ token\\ receives\\ timer\\ completion\\ inside\\ same\\ compiled\\ actor|quiescence\\ returns\\ zero\\ id,\\ and\\ cancellation\\ removes\\ long\\ timer|host\\ event\\ wakes\\ a\\ genuinely\\ suspended\\ child\\ Task\\ through\\ its\\ native\\ wait\\ token)$",
+        "experiments/javascript-inox/host-vm.test.mjs"
+      ],
+      "execution_ms": 35000,
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 7836,
+      "status": "passed",
+      "log_sha256": "be6a82a3c7f4fe93e786e2910472951b358172df8f658d01cf60c82ca428cf8d"
+    },
+    {
+      "id": "compiled-host-01",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:nonblocking\\ poll\\ drains\\ events\\ already\\ queued\\ before\\ compiled\\ execution|VM\\ parks\\ in\\ child\\ actor\\ while\\ parent\\ is\\ suspended\\ in\\ ordinary\\ Task\\.wait|cancel\\ withdraws\\ a\\ queued\\ event\\ already\\ buffered\\ by\\ the\\ host\\ adapter|scheduler\\ sleep\\ parks\\ root\\ and\\ returns\\ to\\ nested\\ ordinary\\ function|sleep\\ only\\ suspends\\ calling\\ Task;\\ sibling\\ can\\ run\\ before\\ timer)$",
+        "experiments/javascript-inox/host-vm.test.mjs"
+      ],
+      "execution_ms": 35000,
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 8045,
+      "status": "passed",
+      "log_sha256": "7701e4d4eccdc2daf5339070d68527230a72e47c29327c45426fb23dee478309"
+    },
+    {
+      "id": "compiled-host-02",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:join\\ waits\\ for\\ timer\\ even\\ when\\ every\\ actor\\ is\\ suspended|canceling\\ sleeper\\ disarms\\ long\\ timer\\ and\\ runs\\ cleanup|scheduler\\ resolves\\ external\\ typed\\ event\\ via\\ native\\ wait\\ token|early\\ host\\ event\\ survives\\ unrelated\\ scheduler\\ turns\\ before\\ claim|duplicate\\ active\\ event\\ wait\\ is\\ rejected\\ without\\ stealing\\ original\\ claim)$",
+        "experiments/javascript-inox/host-vm.test.mjs"
+      ],
+      "execution_ms": 35000,
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 7621,
+      "status": "passed",
+      "log_sha256": "2e93651922f225fb04954b61e93c2d69c9e93f2cc9330955334adc4c24d5df85"
+    },
+    {
+      "id": "compiled-host-03",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:unclaimed\\ pending\\ external\\ source\\ does\\ not\\ hide\\ genuine\\ deadlock|standalone\\ timeout\\ is\\ a\\ generic\\ Task\\ and\\ Promise\\ observer|cancel\\ timeout\\ before\\ dispatch\\ disarms\\ already\\ registered\\ deadline|scoped\\ timeout\\ raises\\ in\\ calling\\ actor\\ and\\ runs\\ its\\ finally|early\\ success\\ disarms\\ watchdog\\ without\\ altering\\ result\\ vector)$",
+        "experiments/javascript-inox/host-vm.test.mjs"
+      ],
+      "execution_ms": 35000,
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 10611,
+      "status": "passed",
+      "log_sha256": "cfda2a67a4e6a9974b1538a858b9122652e1d6789d7d388444c06cf7ff2eac26"
+    },
+    {
+      "id": "compiled-host-04",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:early\\ exception\\ keeps\\ original\\ typed\\ reason\\ and\\ disarms\\ watchdog|invalid\\ timeout\\ rejected\\ without\\ creating\\ a\\ host\\ event|cancel\\ last\\ claimed\\ source\\ externally\\ wakes\\ VM\\ despite\\ unrelated\\ pending\\ source|timer\\ registration\\ failure\\ is\\ a\\ language\\ exception,\\ not\\ host\\ abort|host\\ failure\\ preserves\\ boolean\\ false\\ and\\ unsupported\\ payload\\ becomes\\ typed\\ error)$",
+        "experiments/javascript-inox/host-vm.test.mjs"
+      ],
+      "execution_ms": 35000,
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 9175,
+      "status": "passed",
+      "log_sha256": "c928b0a2e8880b83d9f98e208f49efab5cf08b1d78ec00c54c75bfb646b42017"
+    },
+    {
+      "id": "compiled-host-05",
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "--test-name-pattern=^(?:nested\\ timeout\\ unwinds\\ both\\ deadlines\\ and\\ leaves\\ no\\ host\\ wait|cancel\\ owner\\ of\\ scoped\\ timeout\\ cancels\\ watchdog\\ and\\ preserves\\ cleanup)$",
+        "experiments/javascript-inox/host-vm.test.mjs"
+      ],
+      "execution_ms": 35000,
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "elapsed_ms": 3441,
+      "status": "passed",
+      "log_sha256": "61e97b067eb194679da3d81584a9b19514cd7e5020787b426be2b6ceaf7f5711"
+    }
+  ],
+  "source_hashes": {
+    "experiments/javascript-inox/README.md": "76e8721478d182111b14cafa95bc9287794942f450f99ca17c23b1138d29b321",
+    "experiments/javascript-inox/browser-select-field.test.js": "69647ccbe3bc5a7edfffb45917eced316a87a4871f28102fd39f0abd176b17b4",
+    "experiments/javascript-inox/captured-graph.test.js": "0c1d4f60d756b73be73cfdbba58569cba6104c2075b06b0f1b5c510decd1f08e",
+    "experiments/javascript-inox/definition-source.test.js": "cfdb458cb174ff7c3f85710f537c895addb0227a7325f87f133b0a1d0a6c2e9e",
+    "experiments/javascript-inox/graph-cache.test.js": "027ba0db2dc1fbb497417269063d4c5fcf3e269a6deaa8c0bfb179792693bc17",
+    "experiments/javascript-inox/graph-continuation.js": "30ab82abb027dace76df7ec2b1320886e2044fc90f0702e9694e630cc3a14e47",
+    "experiments/javascript-inox/graph-continuation.test.js": "e727139f5e0f233b2e8118d38a5e135a662f84c20ff033ae1f43fe88ecad3c24",
+    "experiments/javascript-inox/graph-handler.js": "6a95c77ae1e95ada21a8563089e0d6f5a9c40f0ec2905130e6c53674a64fab28",
+    "experiments/javascript-inox/l9-source.test.js": "1856efc6c0be009aac5d359e98a93295850a56740f980aa837dcd4d760cfc579",
+    "experiments/javascript-inox/partial-capture.test.js": "b44c65453e18134289c3b88966dc9b1659f4cda8024405b6060fe94a5896891f",
+    "experiments/javascript-inox/source-control.test.js": "1807e7e7f158b97939a896a0f06dc46b09b8ceb979f32f27c690cd78d7c18fd1",
+    "experiments/javascript-inox/toy-runner.js": "781903f051c2ebc504cd56201e4dfffc627db2f5d8d4d6f52f28f6c508578e97",
+    "experiments/javascript-inox/toy-runner.test.js": "a8fcc36a006178eac8017ff70dcd3a369e9b2a1586cdab1e27316df38332d0d5",
+    "research/abstract-inox-contract.md": "0fc17a0f4677fe2b50c2837bfd77e8fdff3ce1811b02c640ab1c08c3e9d090c7"
+  }
+}

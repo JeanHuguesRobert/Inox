@@ -3,12 +3,14 @@ title: Research Index — Inox
 description: A map of what is, what is in progress, and what could be.
 layout: default
 nav_order: 1
-last_modified_at: 2026-07-17T00:00:00.000Z
+last_modified_at: 2026-12-24
 license: CC BY-SA 4.0
 affiliation: Institut Mariani / C.O.R.S.I.C.A., 1 cours Paoli, F-20250 Corte, Corsica
 date: 2026-05-21T00:00:00.000Z
 creator: Jean Hugues Noël Robert, baron Mariani
 canonical_url: https://github.com/JeanHuguesRobert/Inox/blob/master/research/index.md
+language: en
+status: working-paper
 document_role: index
 document_kind: research-index
 visibility: public
@@ -68,6 +70,7 @@ This repository instantiates the **language and runtime substrate layer** of the
 | [Inox naming conventions and design influences](naming-conventions.md) *(working notes)* | this repo | 2026-05-22 |
 | [Inox token-efficiency for LLMs — open hypothesis](llm_token_efficiency.md) *(working hypothesis — does concatenative composition + named values + multi-dialect dispatch align Inox with autoregressive code generation? Living note accumulating evidence over time)* | this repo | 2026-05-23 |
 | [AGENTS.md — Inox agent mandate](../AGENTS.md) *(local operational mandate for AI agents working in this repository)* | this repo | 2026-06-13 |
+| [Inox Fast — materializations and experimental performance](inox-fast-materializations.md) *(working paper — native fixes, JavaScript stacks and frames, Wasm kernel and dispatch experiments)* | this repo | 2026-12-24 |
 | [Corpus Status](corpus-status.md) *(living view — auto-refreshed by `cogentia.js corpus-status`)* | this repo | refreshable |
 | [Concept Index](concepts.md) *(typed concept registry — mapped by `cogentia.js concepts`)* | this repo | refreshable |
 
@@ -94,7 +97,7 @@ This repository instantiates the **language and runtime substrate layer** of the
 
 ## In Progress
 
-- WebAssembly target — bridge from TypeScript reference implementation to browser-embedded edge runtime
+- WebAssembly target — executable small kernel measured in Node/V8; full C++/Wasm port and browser qualification still open ([evidence](inox-fast-materializations.md))
 - C/C++ implementation — Linux first, broader OS coverage
 - Formal grammar specification — current spec is descriptive, not yet a formal BNF
 - Inox-native Reactive Sets seed — see [`prompts/implement_reactive_sets_seed.md`](../prompts/implement_reactive_sets_seed.md)

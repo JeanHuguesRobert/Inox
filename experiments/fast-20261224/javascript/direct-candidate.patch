@@ -1,0 +1,520 @@
+--- a/experiments/javascript-inox/browser-select-field.test.js
++++ b/experiments/javascript-inox/browser-select-field.test.js
+@@ -15,7 +15,7 @@
+  const vm=installZeroBrowser(new VM({maxSteps:100000}),project(fields,type));
+  loadDefinitions(vm,image);
+  const result=vm.evaluate(JSON.stringify(selection)+' "" select-editable');
+- assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);assert.equal(result.length,1);
++ assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);assert.equal(result.length,1);
+  return {index:result[0],steps:vm.steps};
+ }
+ test('unique, missing, and ambiguous selections, including maximum field count',()=>{
+@@ -86,7 +86,7 @@
+    const [intent]=vm.evaluate('"unique" "" '+JSON.stringify(operation)+' plan-text-edit');
+    assert.equal(intent.klass,'text-edit');
+    assert.deepEqual(Object.fromEntries(intent.fields.map(c=>[c.name,c.value])),{operation,index});
+-   assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++   assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   }
+  }
+ });
+--- a/experiments/javascript-inox/captured-graph.test.js
++++ b/experiments/javascript-inox/captured-graph.test.js
+@@ -23,7 +23,7 @@
+ function run(vm,block) { vm.push(block); vm.invoke('run'); }
+ function observe(vm,block) { run(vm,block); return vm.pop(); }
+ function balanced(vm) {
+-  assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++  assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+ }
+ for (const reader of [false,true]) test('transfer actual captured code and shared box, reader='+reader,()=>{
+   const source=fresh(reader),target=fresh(!reader);
+--- a/experiments/javascript-inox/definition-source.test.js
++++ b/experiments/javascript-inox/definition-source.test.js
+@@ -38,8 +38,8 @@
+  ]);
+  const vm2=target();loadDefinitions(vm2,JSON.parse(JSON.stringify(image)));
+  vm2.evaluate('named');
+- assert.equal(vm2.cells[vm2.data[0]].name,'x');
+- assert.equal(vm2.cells[vm2.data[1]].name,'x');
++ assert.equal(vm2.data[0].name,'x');
++ assert.equal(vm2.data[1].name,'x');
+  assert.deepEqual(vm2.values(),[21,2,true,null]);
+  const vm3=target();vm3.evaluate(definitionImageToInox(image));
+  assert.deepEqual(captureDefinitions(vm3,['named']),image);
+--- a/experiments/javascript-inox/graph-cache.test.js
++++ b/experiments/javascript-inox/graph-cache.test.js
+@@ -14,7 +14,7 @@
+ }
+ function run(vm,c){vm.push(c);vm.invoke('run');}
+ function observe(vm,c){run(vm,c);return vm.pop().value;}
+-function balanced(vm){assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);}
++function balanced(vm){assert.equal(vm.IP,null);assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);}
+ test('cold, base-cached and warm transport reuse code independently of graph-local IDs',()=>{
+  const s=new VM(),t=new VM(),cache=new Map();
+  s.evaluate('to a 7. to b a 2 +. to c b a +.');
+--- a/experiments/javascript-inox/graph-continuation.js
++++ b/experiments/javascript-inox/graph-continuation.js
+@@ -13,7 +13,7 @@
+ // Entry tracking belongs to this experimental materialization; ordinary VM
+ // calls need not record it. Control frames still use the existing VM machinery.
+ export class ContinuationVM extends VM {
+- constructor(options){super(options);this.entries=new Map();this.waitingEvent=null;this.portableEntry=false;}
++ constructor(options){super(options);this.waitingEvent=null;this.portableEntry=false;}
+  install(){
+   super.install();
+   this.primitive('await-event',vm=>{
+@@ -36,18 +36,9 @@
+   this.push({name:'',type:event.kind,value:event.kind==='void'?null:event.value});
+   this.waitingEvent=null;
+  }
+- call(address,resume=this.IP){
+-  super.call(address,resume);
+-  this.entries.set(this.control.at(-1),address);
+- }
+  returnFrame(){
+-  const frame=this.control.at(-1);
+-  super.returnFrame();this.entries.delete(frame);
++  super.returnFrame();
+   if(this.IP===null)this.portableEntry=false;
+- }
+- invoke(address){
+-  try{return super.invoke(address);}
+-  finally{if(this.IP===null)this.entries.clear();}
+  }
+  begin(entry){
+   check(this.IP===null&&this.CSP===0&&this.definition===null,'VM busy');
+@@ -57,23 +48,23 @@
+ }
+ export function freezeContinuation(vm){
+  check(vm.paused&&vm.IP!==null&&vm.definition===null,'not paused');
+- check(vm.control.length===vm.CSP&&vm.frames.size===vm.CSP&&vm.entries.size===vm.CSP&&vm.CSP>0,
++ check(vm.control.length===vm.CSP&&vm.control.every(f=>f.scopes!==undefined&&Number.isSafeInteger(f.entry))&&vm.CSP>0,
+   'unsupported control stack');
+  check(vm.data.length===vm.DSP,'invalid data stack');
+  const roots=[];
+  const add=c=>{roots.push(c);return roots.length-1;};
+- const data=vm.data.map(address=>add(vm.cells[address]));
++ const data=vm.data.map(add);
+  const frames=vm.control.map((address,i)=>{
+-  const entry=vm.entries.get(address),scopes=vm.frames.get(address);
+-  const caller=vm.entries.get(vm.control[i-1]);
+-  const resume=vm.cells[address].value;
++  const entry=address.entry,scopes=address.scopes??[new Map()];
++  const caller=vm.control[i-1]?.entry;
++  const resume=address.value;
+   check(Number.isSafeInteger(entry)&&Array.isArray(scopes)&&scopes.length>0,'invalid frame');
+   check(i===0?resume===null:Number.isSafeInteger(resume)&&Number.isSafeInteger(caller),'invalid return address');
+   return {code:add({name:'',type:'block',value:entry}),
+    returnOffset:i===0?null:resume-caller,
+    scopes:scopes.map(scope=>[...scope].map(([name,c])=>[name,add(c)]))};
+  });
+- const ip=vm.IP-vm.entries.get(vm.control.at(-1));
++ const ip=vm.IP-vm.control.at(-1).entry;
+  const graph=captureGraph(vm,roots,{paused:true});
+  check(validPosition(graph,frames.at(-1).code,ip),'invalid instruction position');
+  for(let i=1;i<frames.length;i++)
+@@ -84,7 +75,7 @@
+ }
+ export function thawContinuation(vm,{manifest,digest,state,stateDigest},cache){
+  check(vm instanceof ContinuationVM&&vm.IP===null&&vm.DSP===0&&vm.CSP===0&&
+-  vm.definition===null&&vm.entries.size===0,'destination not empty');
++  vm.definition===null&&vm.control.length===0,'destination not empty');
+  check(typeof state==='string'&&hash(state)===stateDigest,'state digest mismatch');
+  const s=JSON.parse(state);
+  check((s?.format===FORMAT||s?.format===WAIT_FORMAT)&&s.graphDigest===digest,'snapshot graph mismatch');
+@@ -113,7 +104,7 @@
+  for(const [i,f] of s.frames.entries()){
+   const caller=i===0?null:roots[s.frames[i-1].code].value;
+   vm.call(roots[f.code].value,caller===null?null:caller+f.returnOffset);
+-  vm.frames.set(vm.control.at(-1),f.scopes.map(scope=>new Map(scope.map(([name,j])=>[name,roots[j]]))));
++  vm.control.at(-1).scopes=f.scopes.map(scope=>new Map(scope.map(([name,j])=>[name,roots[j]])));
+  }
+  vm.IP=roots[s.frames.at(-1).code].value+s.ip;
+  vm.steps=s.steps;vm.maxSteps=s.maxSteps;vm.paused=true;vm.portableEntry=true;
+--- a/experiments/javascript-inox/graph-continuation.test.js
++++ b/experiments/javascript-inox/graph-continuation.test.js
+@@ -25,7 +25,7 @@
+ function complete(v,expected){
+  assert.equal(v.run(),'complete');
+  assert.deepEqual(v.values(),expected);
+- assert.equal(v.CSP,0);assert.equal(v.frames.size,0);assert.equal(v.entries.size,0);
++ assert.equal(v.CSP,0);assert.equal(v.control.filter(f=>f.scopes!==undefined).length,0);assert.equal(v.control.filter(f=>Number.isSafeInteger(f.entry)).length,0);
+  assert.equal(v.IP,null);assert.equal(v.paused,false);
+ }
+ function transfer(v,t=new ContinuationVM()){
+@@ -65,11 +65,11 @@
+  for(let i=0;i<100;i++){
+   const status=s.run(1);
+   assert.equal(status,'paused');
+-  if(s.DSP===2&&s.data.every(a=>s.cells[a].type==='box'))break;
++  if(s.DSP===2&&s.data.every(a=>a.type==='box'))break;
+  }
+  const t=transfer(s);
+- assert.equal(t.cells[t.data[0]].value,t.cells[t.data[1]].value);
+- assert.equal(t.cells[t.data[0]].value,t.findLocal('b').get('b').value);
++ assert.equal(t.data[0].value,t.data[1].value);
++ assert.equal(t.data[0].value,t.findLocal('b').get('b').value);
+  complete(t,[9]);complete(s,[9]);
+ });
+ test('bad snapshot rejects before allocation and cannot extend budget',()=>{
+--- a/experiments/javascript-inox/graph-handler.js
++++ b/experiments/javascript-inox/graph-handler.js
+@@ -22,7 +22,7 @@
+    for(const [d,b] of staged)cache.set(d,b);
+    const status=vm.run(slice);
+    const packet=status!=='complete'?freezeContinuation(vm):
+-    packGraph(captureGraph(vm,vm.data.map(a=>vm.cells[a])));
++    packGraph(captureGraph(vm,vm.data));
+    const {artifacts:outputArtifacts,...output}=packet;
+    // The caller may use the same cache negotiation for the result.
+    for(const [d,b] of outputArtifacts)putArtifact(cache,d,b);
+--- a/experiments/javascript-inox/l9-source.test.js
++++ b/experiments/javascript-inox/l9-source.test.js
+@@ -81,7 +81,7 @@
+   for(const name of names)assert.ok(vm.words.has(name));
+   vm.evaluate(source);
+   assert.equal(out.join(''),expected);assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);
+-  assert.equal(vm.frames.size,0);
++  assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+  }
+ });
+ test('canonical L9 definitions can be captured, relocated and used to define a method',()=>{
+@@ -138,7 +138,7 @@
+   loadRegistry(vm);
+   vm.evaluate(source);
+   assert.equal(out.join(''),expected);
+-  assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
++  assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+  }
+ });
+ test('L9 registry definition images relocate, registry state initialized separately',()=>{
+@@ -165,7 +165,7 @@
+  const vm=fresh(false);loadRegistry(vm);
+  vm.evaluate('to p /parent make.metaclass drop parent/make{ } .absent 99.');
+  assert.throws(()=>vm.invoke('p'),/missing-method parent.absent/);
+- assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++ assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+  assert.ok(!vm.values().includes(99));
+ });
+
+@@ -202,7 +202,7 @@
+    assert.equal(vm.CSP,0);
+    // These two historical methods deliberately leave the receiver.
+    const remainder=['instance class identity','class-method dispatch'].includes(name)?1:0;
+-   assert.equal(vm.DSP,remainder);assert.equal(vm.frames.size,0);
++   assert.equal(vm.DSP,remainder);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   }
+  });
+ }
+@@ -256,6 +256,6 @@
+   vm.evaluate(sharedSource+'to l9-end .');
+   vm.evaluate(source);
+   assert.equal(out.join(''),'3342342');
+-  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+- }
+-});
++  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
++ }
++});
+--- a/experiments/javascript-inox/partial-capture.test.js
++++ b/experiments/javascript-inox/partial-capture.test.js
+@@ -27,7 +27,7 @@
+   vm.primitive('out',v=>out.push(String(v.pop().value)));
+   vm.evaluate(source);
+   assert.equal(out.join(''),expected);
+-  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++  assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   const target=fresh(reader),replay=[];
+   target.primitive('out',v=>replay.push(String(v.pop().value)));
+   loadDefinitions(target,JSON.parse(JSON.stringify(captureDefinitions(vm,['q','p']))));
+@@ -56,7 +56,7 @@
+   const vm=fresh(false);vm.evaluate('to p '+src+' . p');
+   const before=vm.values(),cells=vm.cells.length;
+   assert.throws(()=>vm.invoke('partial'),error);
+-  assert.deepEqual(vm.values(),before);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++  assert.deepEqual(vm.values(),before);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   // invoke itself allocates two boundary Cells and a return-frame Cell; no capture instructions.
+   assert.ok(vm.cells.length<=cells+3);
+  }
+@@ -97,7 +97,7 @@
+   for(const reader of [false,true]){
+    const vm=fresh(reader),out=[];vm.primitive('out',v=>out.push(String(v.pop().value)));
+    vm.evaluate(source);assert.equal(out.join(''),expected,source);
+-   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   }
+  }
+ });
+@@ -123,7 +123,7 @@
+   for(const reader of [false,true]){
+    const vm=fresh(reader),out=[];vm.primitive('out',v=>out.push(String(v.pop().value)));
+    vm.evaluate(source);assert.equal(out.join(''),expected,source);
+-   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++   assert.equal(vm.DSP,0);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   }
+  }
+ });
+--- a/experiments/javascript-inox/source-control.test.js
++++ b/experiments/javascript-inox/source-control.test.js
+@@ -97,7 +97,7 @@
+   const alloc=vm.alloc.bind(vm);
+   vm.alloc=cell=>{maxDepth=Math.max(maxDepth,vm.CSP);return alloc(cell);};
+   vm.evaluate(source);
+-  assert.equal(output.join(''),expected);assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.ok(maxDepth<=5);assert.equal(vm.frames.size,0);
++  assert.equal(output.join(''),expected);assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.ok(maxDepth<=5);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   const target=fresh(),replay=[];
+   target.primitive('out',v=>replay.push(String(v.pop().value)));
+   loadDefinitions(target,JSON.parse(JSON.stringify(captureDefinitions(vm,['p']))));
+@@ -117,17 +117,17 @@
+   const vm=fresh(imageReader),output=[];
+   vm.primitive('out',v=>output.push(String(v.pop().value)));
+   vm.evaluate(source);
+-  assert.deepEqual(output,['9']);assert.equal(vm.frames.size,0);
++  assert.deepEqual(output,['9']);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   const target=fresh(),replay=[];
+   target.primitive('out',v=>replay.push(String(v.pop().value)));
+   loadDefinitions(target,JSON.parse(JSON.stringify(captureDefinitions(vm,['maker','p']))));
+-  target.invoke('p');assert.deepEqual(replay,['9']);assert.equal(target.frames.size,0);
++  target.invoke('p');assert.deepEqual(replay,['9']);assert.equal(target.control.filter(f=>f.scopes!==undefined).length,0);
+  }
+ });
+ test('local scope and call frames are cleaned after a failed invocation',()=>{
+  const vm=fresh();vm.evaluate('to p 7 >x { $missing } run.');
+  assert.throws(()=>vm.invoke('p'),/undefined local/);
+- assert.equal(vm.frames.size,0);assert.equal(vm.CSP,0);
++ assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);assert.equal(vm.CSP,0);
+  assert.deepEqual(vm.evaluate('to q 9 >x $x. q'),[9]);
+ });
+
+@@ -141,7 +141,7 @@
+   vm.primitive('out',v=>output.push(v.pop().value));
+   vm.evaluate('to p '+body+' .');
+   assert.throws(()=>vm.invoke('p'),error);
+-  assert.deepEqual(output,[]);assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
++  assert.deepEqual(output,[]);assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+  }
+ });
+
+@@ -159,7 +159,7 @@
+    const vm=fresh(imageReader),output=[];
+    vm.primitive('out',v=>output.push(String(v.pop().value)));
+    vm.evaluate(source);assert.equal(output.join(''),expected);
+-   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
++   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   }
+  }
+  const source='to q 7 . to p /q run out.';
+@@ -194,7 +194,7 @@
+    const vm=fresh(imageReader),output=[];
+    vm.primitive('out',v=>output.push(String(v.pop().value)));
+    vm.evaluate(source);assert.equal(output.join(''),expected,source);
+-   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
++   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   }
+  }
+ });
+@@ -229,7 +229,7 @@
+    const vm=fresh(imageReader),output=[];
+    vm.primitive('out',v=>output.push(String(v.pop().value)));
+    vm.evaluate(source);assert.equal(output.join(''),expected,source);
+-   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.frames.size,0);
++   assert.equal(vm.CSP,0);assert.equal(vm.DSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
+   }
+  }
+  const vm=fresh();vm.evaluate('to integer.twice dup +. to p 7 .twice.');
+@@ -240,5 +240,5 @@
+ test('unsupported method fallback fails rather than inventing L9 semantics',()=>{
+  const vm=fresh();vm.evaluate('to p 7 .unresolved-method.');
+  assert.throws(()=>vm.invoke('p'),/unresolved method: integer.unresolved-method/);
+- assert.equal(vm.CSP,0);assert.equal(vm.frames.size,0);
+-});
++ assert.equal(vm.CSP,0);assert.equal(vm.control.filter(f=>f.scopes!==undefined).length,0);
++});
+--- a/experiments/javascript-inox/toy-runner.js
++++ b/experiments/javascript-inox/toy-runner.js
+@@ -12,9 +12,8 @@
+     this.paused = false;
+     this.CSP = 0;
+     this.DSP = 0;
+-    this.control = []; // addresses of return-address Cells
+-    this.frames = new Map(); // locals by control-frame address
+-    this.data = []; // addresses of value Cells
++    this.control = []; // direct references to return-address Cells
++    this.data = []; // direct references to value Cells
+     this.tokens = [];
+     this.tokenPositions = [];
+     this.sourceText = "";
+@@ -32,20 +31,22 @@
+     return this.cells.push({ name: cell.name, type: cell.type, value: cell.value }) - 1;
+   }
+   push(cell) {
+-    this.data.push(this.alloc(cell)); // copy Cell container, not its JS value
++    if (!cell || !('name' in cell) || !('type' in cell) || !('value' in cell))
++      throw new TypeError('Cell must have name, type, value');
++    this.data.push({name:cell.name,type:cell.type,value:cell.value});
+     this.DSP = this.data.length;
+   }
+   pop() {
+     if (!this.DSP) throw new Error('data stack underflow');
+-    const address = this.data.pop();
++    const cell = this.data.pop();
+     this.DSP = this.data.length;
+-    return this.cells[address];
++    return cell;
+   }
+   peek() {
+     if (!this.DSP) throw new Error('data stack underflow');
+-    return this.cells[this.data[this.DSP - 1]];
+-  }
+-  values() { return this.data.map(address => this.cells[address].value); }
++    return this.data[this.DSP - 1];
++  }
++  values() { return this.data.map(cell => cell.value); }
+   nextToken({definitionBoundary=false} = {}) {
+     if (this.cursor >= this.tokens.length) throw new Error('unexpected end of definition');
+     const token=this.tokens[this.cursor];
+@@ -350,18 +351,17 @@
+     if (address === undefined) throw new Error('undefined entry: ' + nameOrAddress);
+     if (this.IP !== null) throw new Error('already running');
+     // An explicit return boundary even when the target is a primitive.
+-    this.IP = this.alloc({ name: '', type: 'verb', value: address });
+-    this.alloc({ name: '', type: 'return', value: null });
++
+     this.steps = 0;
+     const initialDSP = this.DSP;
+     try {
++      this.call(address,null);
+       this.run();
+     } catch (error) {
+       // A failed invocation must not leave a fake running frame behind.
+       this.IP = null;
+       this.paused = false;
+       this.control.length = 0;
+-      this.frames.clear();
+       this.CSP = 0;
+       this.data.length = Math.min(this.data.length, initialDSP);
+       this.DSP = this.data.length;
+@@ -370,26 +370,26 @@
+     }
+   }
+   call(address, resume=this.IP) {
+-    const frame=this.alloc({name:'',type:'return-address',value:resume});
+-    this.control.push(frame);this.frames.set(frame,[new Map()]);
++    const frame={name:'',type:'return-address',value:resume,entry:address,scopes:null};
++    this.control.push(frame);
+     this.CSP=this.control.length;this.IP=address;
+   }
+   returnFrame() {
+     const frame=this.control.pop();
+-    if(frame!==undefined&&!this.frames.has(frame))throw Error('unbalanced control stack');
+-    this.IP=frame===undefined?null:this.cells[frame].value;
+-    this.frames.delete(frame);this.CSP=this.control.length;
++    if(frame!==undefined&&frame.scopes===undefined)throw Error('unbalanced control stack');
++    this.IP=frame===undefined?null:frame.value;
++    this.CSP=this.control.length;
+   }
+   scopes() {
+     for(let i=this.control.length-1;i>=0;i--){
+-      const scopes=this.frames.get(this.control[i]);
+-      if(scopes)return scopes;
++      const frame=this.control[i];
++      if(frame.scopes!==undefined)return frame.scopes??=( [new Map()] );
+     }
+     throw Error('local outside call frame');
+   }
+   findLocal(name) {
+     for(let i=this.control.length-1;i>=0;i--){
+-      const scopes=this.frames.get(this.control[i]);
++      const scopes=this.control[i].scopes;
+       if(!scopes)continue;
+       for(let j=scopes.length-1;j>=0;j--)if(scopes[j].has(name))return scopes[j];
+     }
+@@ -484,7 +484,7 @@
+     const p = (name, fn) => this.primitive(name, fn);
+     p('dup', vm => vm.push(vm.peek()));
+     p('drop', vm => vm.pop());
+-    p('swap', vm => { const a = vm.pop(), b = vm.pop(); vm.push(a); vm.push(b); });
++    p('swap', vm => { if(vm.DSP<2)throw new Error('data stack underflow'); const i=vm.DSP-1,a=vm.data[i];vm.data[i]=vm.data[i-1];vm.data[i-1]=a; });
+     const pushValue = (vm, value) => vm.push({name:'',type:'literal',value});
+     const binary = (name, f) => p(name, vm => {
+       const b=vm.pop().value, a=vm.pop().value;
+@@ -493,12 +493,12 @@
+     p('duplicate',vm=>vm.push(vm.peek()));
+     p('top',vm=>vm.push(vm.peek()));
+     p('>control',vm=>{
+-      vm.control.push(vm.alloc(vm.pop()));vm.CSP=vm.control.length;
++      vm.control.push(vm.pop());vm.CSP=vm.control.length;
+     });
+     p('control>',vm=>{
+       const address=vm.control.at(-1);
+-      if(address===undefined||vm.frames.has(address))throw Error('no saved control value');
+-      vm.control.pop();vm.CSP=vm.control.length;vm.push(vm.cells[address]);
++      if(address===undefined||address.scopes!==undefined)throw Error('no saved control value');
++      vm.control.pop();vm.CSP=vm.control.length;vm.push(address);
+     });
+     const isWith=cell=>cell.type==='tag'&&cell.name==='with'&&cell.value==='with';
+     p('with?',vm=>pushValue(vm,isWith(vm.pop())));
+@@ -506,18 +506,18 @@
+       const key=vm.pop();
+       if(key.type!=='tag')throw Error('expected tag');
+       for(let i=vm.DSP-1;i>=0;i--){
+-        if(vm.cells[vm.data[i]].name===key.value){pushValue(vm,vm.DSP-i);return;}
++        if(vm.data[i].name===key.value){pushValue(vm,vm.DSP-i);return;}
+       }
+       throw Error('Data variable not found, named '+key.value);
+     });
+     p('over', vm => {
+       if(vm.DSP<2)throw Error('data stack underflow');
+-      vm.push(vm.cells[vm.data[vm.DSP-2]]);
++      vm.push(vm.data[vm.DSP-2]);
+     });
+     p('pick', vm => {
+       const n=vm.pop().value;
+       if(!Number.isInteger(n)||n<0||n>=vm.DSP)throw Error('invalid pick index');
+-      vm.push(vm.cells[vm.data[vm.DSP-1-n]]);
++      vm.push(vm.data[vm.DSP-1-n]);
+     });
+     binary('equal?', (a,b)=>a===b);
+     binary('<', (a,b)=>a<b);
+@@ -625,7 +625,7 @@
+     const partial=(vm,targetOnTop)=>{
+       // Validate before consuming data or allocating code. Portable runnable
+       // targets are blocks, verb handles and tags, not raw physical IPs.
+-      const at=offset=>vm.cells[vm.data[vm.DSP-1-offset]];
++      const at=offset=>vm.data[vm.DSP-1-offset];
+       const count=at(targetOnTop?1:0);
+       if(!count||count.type!=='literal'||!Number.isSafeInteger(count.value)||count.value<0)
+         throw Error('invalid capture count');
+@@ -790,7 +790,7 @@
+     };
+     const indexedPut=(name,vm)=>{
+       if(vm.DSP<3)throw Error(name+': expected index, value and receiver');
+-      const receiver=vm.peek(),indexCell=vm.cells[vm.data[vm.DSP-3]];
++      const receiver=vm.peek(),indexCell=vm.data[vm.DSP-3];
+       if(receiver.type!=='object'||indexCell.type!=='literal'||!Number.isInteger(indexCell.value))
+         throw Error(name+': expected index, value and receiver');
+       const payload=receiver.value,length=payload.fields.length;
+@@ -890,7 +890,7 @@
+     // One formal-binding protocol for the current frame (parameters)
+     // and a new block frame (run-with-parameters).
+     const bindParameters=(vm,end,enter)=>{
+-      const at=i=>vm.cells[vm.data[i]];
++      const at=i=>vm.data[i];
+       let sentinel=end-1;
+       while(sentinel>=0){
+         const cell=at(sentinel);
+--- a/experiments/javascript-inox/toy-runner.test.js
++++ b/experiments/javascript-inox/toy-runner.test.js
+@@ -23,9 +23,9 @@
+   const obj = { values: [1] };
+   vm.push({ name: 'obj', type: 'literal', value: obj });
+   vm.invoke('dup');
+-  assert.equal(vm.cells[vm.data[0]].value, vm.cells[vm.data[1]].value);
++  assert.equal(vm.data[0].value, vm.data[1].value);
+   assert.notEqual(vm.data[0], vm.data[1]);
+-  assert.equal(vm.cells[vm.data[1]].name, 'obj');
++  assert.equal(vm.data[1].name, 'obj');
+ });
+
+ test('nested definitions compile and run', () => {

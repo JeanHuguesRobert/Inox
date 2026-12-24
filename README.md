@@ -1,7 +1,7 @@
 ---
 canonical_url: https://github.com/JeanHuguesRobert/Inox/blob/master/README.md
 last_stamped_at: 2026-05-21T00:00:00.000Z
-last_modified_at: 2026-12-22
+last_modified_at: 2026-12-24
 title: The Iɴᴏx programming language
 author: unknown
 affiliation: unknown
@@ -77,7 +77,7 @@ The corpus's **Rossignol criterion** — a dispositif is a valid procedural stab
 - **Multiple dialects** — prefix, infix, postfix notation; predefined and custom dialects per style.
 - **Strict separation of control plane and data plane** — data stays on stacks longer; state machines are expressed natively.
 
-## Current implementation status — 22 December 2026
+## Current implementation status — 24 December 2026
 
 One language, two functional levels (scripting and L9/system programming), and several materializations:
 
@@ -106,7 +106,9 @@ The opt-in L9 layer now has tested building blocks for dynamic objects and actor
 - **13 December:** 493 distinct differential TypeScript/C++ conformance cases passed in 24 suites on the recorded candidate; the receiver-last migration was subsequently published on 18 December. [Campaign](https://github.com/JeanHuguesRobert/Inox/issues/34#issuecomment-7679477611), [publication](https://github.com/JeanHuguesRobert/Inox/commit/2a63f02).
 - **18 December:** a calibrated six-profile [performance benchmark](https://github.com/JeanHuguesRobert/Inox/issues/42#issuecomment-7841984944) was recorded. Native source-loading correction reduced median full-L9 RSS from 116,964 to 4,572 KiB and startup wall time from 0.47 to 0.26 s on the tested ARM64 configuration. The final targeted native campaign passed CLI 23/23, L9/host 20/20, static-fast 8/8, TCP/HTTP 4/4 and bootstrap 4/4; TypeScript stack relocation 8/8 and target generation also passed. [Evidence](https://github.com/JeanHuguesRobert/Inox/issues/42#issuecomment-7852148036), [fix](https://github.com/JeanHuguesRobert/Inox/commit/e6429ed).
 
-These are recorded results at their respective revisions, not a fresh full test run on 22 December. The full differential requalification after subsequent fixes, remaining allocator investigations, full JavascriptInox L9 convergence, and native Reactive Sets remain open. See [#42](https://github.com/JeanHuguesRobert/Inox/issues/42), [#34](https://github.com/JeanHuguesRobert/Inox/issues/34) and [#40](https://github.com/JeanHuguesRobert/Inox/issues/40).
+- **24 December:** fixed native malloc raw chunk bounds and compiled out per-access arena diagnostics in static Fast ([0b32d8e](https://github.com/JeanHuguesRobert/Inox/commit/0b32d8e), [5d73b84](https://github.com/JeanHuguesRobert/Inox/commit/5d73b84)). Direct JavaScript stacks, lazy frames and direct host invocation are integrated ([44e2720](https://github.com/JeanHuguesRobert/Inox/commit/44e2720b25991732c49d5589599b75f4450fa38a)): 329 tests passed, five existing skips, zero failures or cancellations; matched call throughput ~5x, swap ~21x, no confirmed regression. The small Wasm dispatch kernel is experimental, not a full runtime. See the [Inox Fast materializations report](research/inox-fast-materializations.md).
+
+These are recorded results at their respective revisions, including the fresh JavascriptInox campaign on 24 December; the full native differential campaign is not yet complete. The full differential requalification after subsequent fixes, remaining allocator investigations, full JavascriptInox L9 convergence, and native Reactive Sets remain open. See [#42](https://github.com/JeanHuguesRobert/Inox/issues/42), [#34](https://github.com/JeanHuguesRobert/Inox/issues/34) and [#40](https://github.com/JeanHuguesRobert/Inox/issues/40).
 
 *Status refresh: GPT-6.2 under Jean Hugues Noël Robert's direction, based on published commits and dated issue receipts.*
 
@@ -151,7 +153,7 @@ The [AbstractInox contract](research/abstract-inox-contract.md) is the common se
 |---|---|
 | TypeScript / C++ / JavascriptInox | Continue convergence and common conformance tests; resolve identified defects before optimizing. [#42](https://github.com/JeanHuguesRobert/Inox/issues/42), [#41](https://github.com/JeanHuguesRobert/Inox/issues/41), [#34](https://github.com/JeanHuguesRobert/Inox/issues/34), [#33](https://github.com/JeanHuguesRobert/Inox/issues/33). |
 | Erlang / BEAM (exploratory) | Principal's proposal, 22 December: implement the Inox execution loop in Erlang, comparing portable binary Cells and native BEAM representations. Evaluate reuse of the same implementation on AtomVM. No implementation or measured compatibility yet. |
-| WebAssembly | Prospective runtime target for browser and edge use. |
+| WebAssembly | Executable seven-operation Wasm kernel measured in V8; full VM port and browser qualification remain open. [Research evidence](research/inox-fast-materializations.md). |
 | Inox Micro / ESP32 | Continue portable image and native core work; evaluate appropriate substrates rather than requiring a single implementation strategy. [#27](https://github.com/JeanHuguesRobert/Inox/issues/27), [#30](https://github.com/JeanHuguesRobert/Inox/issues/30). |
 | Reactive Sets | Implement and qualify the bounded native seed. [#40](https://github.com/JeanHuguesRobert/Inox/issues/40). |
 
