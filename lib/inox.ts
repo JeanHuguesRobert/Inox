@@ -16366,11 +16366,6 @@ function primitive_stack_duplicate(){
     FATAL( "stack.duplicate, empty stack" );
     return;
   }
-  // A fixed-capacity collection cannot satisfy a growth request.
-  if( !stack_is_extended( target ) && length >= stack_capacity( target ) ){
-    FATAL( "Can't extend a non extensible stack" );
-    return;
-  }
   stack_duplicate( target );
   drop();
 }
@@ -17047,9 +17042,7 @@ function primitive_map_nice_get(){
     return;
   }
   let map = value_of( map_cell );
-  if( is_a_reference( map )
-  &&  area_length(    map ) == 1
-  ){
+  if( is_a_reference( map ) ){
     map = value_of( map );
   }
   // First cell is the length of the map

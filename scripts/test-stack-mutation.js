@@ -75,12 +75,12 @@ try{
   // Observe the object just before the real non-returning FATAL, not after.
   // Instrument only the disposable test runtime.
   function observeFullFailure(source,native){
-    const start=source.indexOf(native?'void primitive_stack_duplicate( void ){':'function primitive_stack_duplicate()');
+    const start=source.indexOf(native?'void stack_extend(':'function stack_extend(');
     assert.ok(start>=0);
     const tail=source.slice(start);
     const fatal=/FATAL\(\s*"Can't extend a non extensible stack"\s*\);/;
     assert.match(tail,fatal);
-    const condition='area_is_busy(target)&&area_ref_count(target)==2&&stack_length(target)==1&&value_of(stack_peek(target))==42';
+    const condition='area_is_busy(stk)&&area_ref_count(stk)==2&&stack_length(stk)==1&&value_of(stack_peek(stk))==42';
     const observation=native
       ? 'if(!('+condition+')){fprintf(stderr,"FAIL fixed-full object changed\\n");_Exit(2);} write(1,"PASS fixed-full stack unchanged\\n",sizeof("PASS fixed-full stack unchanged\\n")-1);'
       : 'if(!('+condition+')){throw Error("FAIL fixed-full object changed");} fs.writeSync(1,"PASS fixed-full stack unchanged\\n");';
