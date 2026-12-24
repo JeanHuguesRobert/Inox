@@ -154,12 +154,12 @@ see https://en.wikipedia.org/wiki/Virtual_machine
 #include <stdint.h>
 #include <math.h>
 #include "../lib/native-float.hpp"
-using namespace std;
 
 // Windows is not Unix
 #ifdef _WIN32
 
 #include <windows.h>
+using namespace std;
 
 // Need speed, security is managed otherwise
 #pragma warning(disable:4996)
@@ -229,6 +229,7 @@ static int write( int fd, const void* buf, int count ){
 }
 
 #else
+  using namespace std;
   #include <unistd.h>
   #include <fcntl.h>
   #include <sys/ioctl.h>
@@ -4088,7 +4089,9 @@ function init_cell_allocator() : Index {
  *  allocated region. The free region is the part of the memory that is not
  *  yet used, it is located between some lower limit and some upper limit.
  *  The lower limite is stored in the global variable the_next_free_cell.
- *  The upper limit is stored in the global variable the_cell_limit.
+ *  In a contiguous arena the upper limit is the_cell_limit. In the native
+ *  malloc fallback the raw limit is the current chunk end minus two sentinel
+ *  cells; the_cell_limit is only an address envelope for diagnostic checks.
  *
  *  At the other end, at the bottom of the memory, there is also a limit,
  *  stored in variable the_very_first_cell. It is the address of the first cell
@@ -4190,7 +4193,7 @@ function grow_memory( sz : Size ){
 
     // New chuck must be at a higher address than the old limit
     // ToDo: handle the case where it is not
-    if( (int) new_mem < (int) to_ptr( the_cell_limit ) ){
+    if( to_cell( new_mem ) < the_previous_chunk_area ){
       // It bugs if new_mem is at a lower address than the old limit
       // Workaround: ask for a bigger chunk until it is address is higher
       // Doing so would eventually lead to some sbrk() call by malloc and
@@ -4207,17 +4210,15 @@ function grow_memory( sz : Size ){
     // Update the gap busy area at the end of the older chunk to skip the gap
     // Note: by convention, the id of an area is the address of the payload,
     // not the address of the header that is two cells before. See to_header().
-    int old_gap_area = the_cell_limit + 2 * ONE;
-    alloc_de&&mand_eq( old_gap_area, the_previous_chunk_area );
+    int old_gap_area = the_previous_chunk_area;
 
     // Gap between the end of the old chunk and the beginning of the new chunk
-    int gap_size = (int) new_mem - ( (int) to_ptr( the_cell_limit ) );
+    int gap_size = ( to_cell( new_mem ) - ( old_gap_area - 2 * ONE ) ) * size_of_cell;
 
     // Push the limit to avoid memory assert failures on bound checks
-    the_cell_limit += 2 * ONE;
+    if( the_cell_limit < old_gap_area )the_cell_limit = old_gap_area;
 
     // Check that the previously set sentinel cells are still there
-    alloc_de&&mand_eq( old_gap_area, the_cell_limit );
     alloc_de&&mand_eq( name_of( old_gap_area - 2 * ONE ), tag_void );
     alloc_de&&mand_named(   old_gap_area - 1 * ONE, the_tag_for_dynamic_area_size );
 
@@ -4235,10 +4236,9 @@ function grow_memory( sz : Size ){
       (int) new_mem
     );
 
-    // Set the new limit
-    the_cell_limit = to_cell( (int) new_mem + min_size );
-
-    i32 new_gap_area = the_cell_limit;
+    // Keep the diagnostic envelope monotonic; the raw limit follows the chunk.
+    i32 new_gap_area = to_cell( (int) new_mem + min_size );
+    if( the_cell_limit < new_gap_area )the_cell_limit = new_gap_area;
 
     // Set two sentinel cells, gap header, just to help debug the interpreter
     set(
@@ -4255,12 +4255,9 @@ function grow_memory( sz : Size ){
     );
     the_previous_chunk_area = new_gap_area;
 
-    // Decrease the limit accordingly
-    the_cell_limit -= 2 * ONE;
-
     // The number of free cells should match the new size, minus the gap skipper
     alloc_de&&mand_eq(
-      (int) to_ptr( the_cell_limit ) - (int) to_ptr( the_next_free_cell ),
+      ( the_previous_chunk_area - 2 * ONE - the_next_free_cell ) * size_of_cell,
       min_size - 2 * size_of_cell
     );
     #endif
@@ -4295,6 +4292,14 @@ function set_next_cell( c : Cell, nxt : Cell ) : void {
 }
 
 
+// Independent malloc areas extend the diagnostic address envelope, not the
+// physically contiguous space available at the raw allocation cursor.
+//c/ #if defined(INOX_USE_MALLOC) && !defined(__CHEERP__)
+//c/ #define raw_cell_limit() (the_previous_chunk_area - 2 * ONE)
+//c/ #else
+//c/ #define raw_cell_limit() the_cell_limit
+//c/ #endif
+
 function allocate_cells( n : Count ) : Cell {
 // Allocate a number of consecutive cells. See also allocate_area()
   if( de && debug_next_allocate != 0 ){
@@ -4309,12 +4314,15 @@ function allocate_cells( n : Count ) : Cell {
       native_arena_fail( "allocation exceeds arena" );
   #endif
   }*/
-  if( the_next_free_cell + n * ONE > the_cell_limit ){
+  /**/ if( the_next_free_cell + n * ONE > the_cell_limit ){
+  //c/ if( the_next_free_cell + n * ONE > raw_cell_limit() ){
     // The heap is full, we need to expand it
     grow_memory( n * size_of_cell );
   }
-  alloc_de&&mand( the_next_free_cell           <  the_cell_limit );
-  alloc_de&&mand( the_next_free_cell + n * ONE <= the_cell_limit );
+  /**/ alloc_de&&mand( the_next_free_cell           <  the_cell_limit );
+  /**/ alloc_de&&mand( the_next_free_cell + n * ONE <= the_cell_limit );
+  //c/ alloc_de&&mand( the_next_free_cell           <  raw_cell_limit() );
+  //c/ alloc_de&&mand( the_next_free_cell + n * ONE <= raw_cell_limit() );
   const cell = the_next_free_cell;
   the_next_free_cell += n * ONE;
   alloc_de&&mand_cell_in_range( cell );
@@ -4336,7 +4344,8 @@ function allocate_cell() : Cell {
   let cell = the_first_free_cell;
   if( cell == 0 ){
     // ToDo: check that the heap does not overflow
-    if( the_next_free_cell == the_cell_limit ){
+    /**/ if( the_next_free_cell == the_cell_limit ){
+    //c/ if( the_next_free_cell == raw_cell_limit() ){
       // The heap is full, we need to expand it
       grow_memory( 0 );
     }
