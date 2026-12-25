@@ -28,6 +28,11 @@ review:
 
 Working implementation, 2026-12-25. GPT-6.2 under Jean Hugues Noël Robert's direction.
 
+The first implementation below is preserved as a tested semantic reference.
+The subsequent [location-based design decision](#location-based-unification-design-decision-2026-12-25)
+supersedes its dedicated logical-variable representation as the design target,
+not as an already implemented runtime change.
+
 The objective is not compatibility with Prolog's syntax or its virtual machine.
 Logical data, unification and non-deterministic control are independent and
 composable Inox mechanisms. Horn-clause resolution is one application.
@@ -194,3 +199,117 @@ demonstrates terminal continuation capture, replay, and recovery after a
 failed alternative without changing the runner. Its tested candidate
 is retained as a patch pending a decision on the measured isolated
 path-traversal overhead; it is not the active Range implementation.
+
+## Location-based unification (design decision, 2026-12-25)
+
+The Principal confirmed that a Range is a generalized pointer to a
+location (or set of locations), that a path may end at a determined or
+free location, and that the ordinary symbol `free` is the sentinel for
+freedom. See the [language specification](inox-spec.md#ranges-as-references-to-possibly-free-locations).
+The design direction is to derive logical variables from ordinary Inox
+storage and Ranges rather than create special variable objects.
+
+### Representation and invariants
+
+A Cell holding `type_tag`, its existing name, and `tag_free` as value
+is free in a logical context. The existing `tag_free` symbol in
+`lib/inox.ts` can be reused; its current use in memory inspection does
+not change. Test the type and value, not the name. `void`, zero and false
+are valid determinate contents. The sentinel carries no variable identity.
+
+A location designator resolves to a writable Cell with a valid lifetime.
+A direct designator is the simplest Range; a composed one can traverse
+ordinary data structures. Distinguish three states: missing/unresolvable
+location, existing free location, and existing determined location.
+Resolution is not itself binding. If a location contains a logical
+reference to another location, follow it, without implicit path
+compression or unjournaled mutations. Comparing two references for
+unification uses terminal location identity, not Range allocation
+identity or equality of the sentinel.
+
+For example, consider an ordinary compound with distinct slots X and Y:
+
+```text
+before:       X = free       Y = free
+unify X,Y:    X = Range(Y)   Y = free
+unify X,42:   X = Range(Y)   Y = 42
+undo last:    X = Range(Y)   Y = free
+undo first:   X = free       Y = free
+```
+
+This is schematic, not new Inox syntax. A repeated variable occurrence
+is another reference to the same location, not a second copy of the
+sentinel. Linking two paths already resolving to the same location is a
+successful no-op. Two distinct free locations can be linked in either
+direction provided ownership, lifetime and cycle invariants hold.
+
+The current reference-counted area protocol expects a reference value
+to designate the beginning of an allocated area. A direct reference to
+an interior Cell cannot be passed to that protocol unchanged. An owning
+root plus a selector is one candidate for movable storage; a direct
+address is a candidate where the storage is stable and its lifetime
+protected. Neither encoding is decided yet. A journal entry must
+identify the location actually written, even if a path would later
+resolve differently. Pinning an area alone does not prevent relocation,
+reuse of a stack slot or a reference-count cycle when a stored Range
+refers back to its own enclosing area. Intra-frame references, references
+that escape a frame, and the lifetime of alias chains require explicit
+qualification. Do not solve this by adding a permanent indirection to
+either ordinary execution stack.
+
+### Impact on the existing implementation
+
+| Existing code | Target |
+| --- | --- |
+| `range_type_logic`, four-Cell Range with explicit bound flag | Remove the dedicated variable storage and bound flag after migration; freedom is in the designated ordinary Cell. Retain the general Range machinery. |
+| `range.logic-new` / `logic.var` | Make a free location and return its designator when a standalone variable is needed. A slot in an existing compound or activation needs no separate variable allocation. Keep the compatibility verb initially. |
+| `range.logic?` / `range.logic-free?` | Separate reference classification from endpoint freedom. A bound Range and a free endpoint are independent notions. |
+| `range.logic-value` | Replace the native alias-traversal loop with shared location resolution; expose value reading separately from preserving the location. |
+| `range.logic-bind` / `range.logic-unbind` | Generic reversible write through a resolved Range, with name preservation, alias ownership and sentinel restoration. |
+| `logic.occurs?` | Compare resolved location identities and traverse compound members as locations. Do not mistake different free Cells for one variable. Preserve the existing finite-term occurs-check policy. |
+| `logic.unify-inner` | Unify terminal locations and determinate values. Inspect freedom before ordinary scalar equality; descend into members by location, not just `stack.fetch` copies. |
+| `logic.rewind` | Retain checkpoints, reverse-order undo and trail adoption. Journal the written endpoint designators, not special logical objects; restore `free` and release any link. |
+| `logic.fresh` | Materialize fresh ordinary activation slots initialized to `free`; remap repeated template references to the same new slot. The existing old/new mapping is a semantic reference, not a requirement for linear lookup or one allocation per variable. |
+| `prolog.term0/1/2` and clause representation | Keep ordinary stacks/pairs initially. A raw free sentinel in a copied term cannot identify a named variable; constructors/templates must preserve location identity. |
+| `prolog.solve` | Keep clause enumeration, conjunction, equality, success and failure semantics initially. Pass location-preserving operands to the new unifier and freshen the activation accordingly. |
+| `search.nox` | Preserve generic choice, failure and rollback; independent of how freedom is represented. Later, evaluate replacing explicit goal-spine concatenation with ordinary composed continuations, without requiring this for the data migration. |
+
+The old four-Cell variable allocation currently has two additional
+allocator-header Cells (48 nominal bytes); representing a free variable
+in an already existing member Cell needs zero additional allocation.
+A standalone escaping variable still needs durable storage, and a
+reference link may have a representation cost. No overall speedup is
+claimed before measuring.
+
+### Migration and qualification
+
+1. Establish an opt-in general singleton location reference and the
+   sentinel operations. Start with ordinary fixed storage; qualify
+   ownership, preservation of names, missing vs free, and the existing
+   semantics of `void` and numeric zero. Do not modify the runner.
+2. Add the programmable path resolver and direct-path specialization;
+   reuse the prior continuation experiment, not its measured-overhead
+   candidate as an unconditional replacement of ordinary method dispatch.
+   Test stable and relocatable storage separately.
+3. Port the generic unifier and trail, keeping the previous version as
+   a semantic oracle. Validate distinct free locations, two different
+   paths to one location, links, occurs check, atomic failure, nested
+   rollback and location survival across relocation.
+4. Port clause freshening and the existing Horn-clause application.
+   Test repeated variables in a head and body, independence of separate
+   invocations, recursive answers and failure rollback. Only then remove
+   obsolete special-variable primitives and storage.
+5. Explore choice frames and shared path suffixes; retain the present
+   search library until equivalent semantics are qualified. General
+   multi-shot capture and conditional trailing are subsequent
+   optimizations, not prerequisites for the sentinel design.
+
+Use the current regression suites in JS and generated native C++,
+Normal and Fast. Measure allocation counts, memory traffic, isolated
+resolution/unification, and complete searches under matched conditions;
+require non-regression for unaffected ordinary operations and explicit
+Principal decision on any deliberate performance trade-off.
+
+**Status:** design direction confirmed by the Principal; implementation
+migration not yet performed. The current qualified InoxProlog remains
+unchanged.

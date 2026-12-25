@@ -17,6 +17,18 @@ classification_source: "cogentia.js"
 classification_version: "1"
 classification_rule: "spec"
 classification_confidence: "medium"
+language: en
+last_modified_at: 2026-12-25
+update_policy: UP-DEFAULT-REVIEWED
+provenance:
+  origin_type: repository
+  origin_repository: JeanHuguesRobert/Inox
+  origin_ref: 87767b2f430df3b8e7fb80e4e2933cad46fae9eb
+  origin_date: 2021-06-04
+  derived_from: []
+review:
+  status: unreviewed
+  reviewed_by: []
 ---
 
 # The Iɴᴏx programming language
@@ -738,7 +750,49 @@ So a ranges can be many things that would be rather complex to implement without
 
 This range concept is intended to support pattern matching, unification and backtracking. The first opt-in implementation (2026-12-25) separates [logical Ranges and unification from generic search control](inox-logical-control.md); Horn-clause resolution is an application rather than a new language syntax.
 
-The three original slice subtypes are _to_, _but_ and _for_. The opt-in logical subtype additionally stores a full Cell with an explicit bound flag. _to_ ranges have an indexed upper limit. _but_ have an indexed upper limit too but it is not included in the range. _for_ range have a length instead of an upper limit. The `..` operators create a _but_ range, the `...` operators creates a _to_ range and the `::` operators create a _for_ range.
+### Ranges as references to possibly free locations
+
+Design decision by Jean Hugues Noël Robert, 2026-12-25, after the first
+logical-control experiment. A Range is a generalized pointer: a direct
+reference is the degenerate case of a path; a composed Range describes
+how to reach one or several locations. Resolving a writable singleton
+Range must make its location available, not merely copy its value.
+
+The symbol `free` is the sentinel for an undetermined Cell in logical
+data. Its representation is an ordinary `type_tag` Cell with the value
+`tag_free`; the Cell's name remains independent. No extra fundamental
+type, bound bit or allocation is required to represent freedom. Ordinary
+`void`, zero and false remain determinate values. The reserved meaning
+of `free` applies to logical unification, not every ordinary use of
+symbols in Inox. A bare sentinel is not a variable identity: two distinct
+locations containing it can be bound independently.
+
+Distinguish an unanchored Range (no root) from an anchored Range whose
+endpoint contains `free`. A linked endpoint may itself contain a Range
+designating another location; unification of two distinct free locations
+can establish such a link. In a logical context the resolver follows
+these links to their terminal location; the identity of that location,
+not the equality of its current contents, determines variable sharing.
+Binding writes a value or a reference while preserving the name of the
+destination Cell. Reversible binding restores the sentinel at that same
+location. Ordinary Range values outside this logical-resolution context
+need not be implicitly dereferenced.
+
+The path is a programmable execution, driven by ordinary control-stack
+continuations, rather than a hard-coded object traversal. Direct stable
+references should have a cheap deterministic path. The exact reference
+encoding, lifetime and relocation protocol, and generalized capture of a
+path suffix remain implementation questions; no interior Cell address
+may be mistaken for an allocation's owning reference.
+
+See [the impact on the first InoxProlog implementation](inox-logical-control.md#location-based-unification-design-decision-2026-12-25).
+
+### Current experimental representation
+
+The three original slice subtypes are _to_, _but_ and _for_. The first
+opt-in logical subtype currently stores a full Cell with an explicit
+bound flag; this is the qualified prototype, not the target representation
+described above. _to_ ranges have an indexed upper limit. _but_ have an indexed upper limit too but it is not included in the range. _for_ range have a length instead of an upper limit. The `..` operators create a _but_ range, the `...` operators creates a _to_ range and the `::` operators create a _for_ range.
 
 
 The class hierarchy
