@@ -3,7 +3,7 @@ title: "Inox logical data and search control"
 author: GPT-6.2 under Jean Hugues Noël Robert's direction
 affiliation: unknown
 date: 2026-12-25
-last_modified_at: 2026-12-25
+last_modified_at: 2026-12-26
 license: unknown
 language: en
 status: working-paper
@@ -454,3 +454,53 @@ dynamic name resolution distinct. Compare direct static offsets
 where provable, guarded inline caching, and linear lookup on realistic
 workloads before adopting any new fast path. No code change or
 performance result is implied.
+
+### Related work: Cilk and libfork (2026-12-26)
+
+Frigo, Leiserson and Randall, [The Implementation of the Cilk-5
+Multithreaded Language](https://www.cs.tufts.edu/comp/250RTS/archive/charles-leiserson/cilk5.pdf)
+(PLDI 1998), formalize the work-first principle: minimize overhead on
+total work rather than on the relatively infrequent critical-path
+scheduling operations. Cilk-5 uses fast and slow procedure clones,
+continuation stealing, and an implicit sync before a procedure returns.
+This supports our preference for charging fork machinery at selected
+boundaries rather than in ordinary execution. Cilk's lexically scoped
+C variables are not a solution to Inox dynamic named lookup.
+
+Lee et al., [Using Memory Mapping to Support Cactus Stacks in
+Work-Stealing Runtime Systems](https://pdos.csail.mit.edu/~sbw/papers/pact183a-lee.pdf)
+(PACT 2010), compare seven stack-management strategies and preserve
+native frame addresses with thread-local memory mapping in Cilk-M.
+Inox controls its own Cell addressing and need not reproduce the
+native ABI or memory-mapping machinery.
+
+Williams and Elliott, [Libfork: portable continuation-stealing with
+stackless coroutines](https://arxiv.org/abs/2402.18480) (2024), sections
+II-D and III-A/B/E, combine strictly nested child lifetimes with
+contiguous geometric stacklets. Their allocator grows a segment
+chain on demand, retaining at most one appropriately sized empty
+stacklet per stack to mitigate hot splitting. Fork executes the child
+first, making the parent's continuation available for stealing;
+join/return have shortcuts when no steal occurred. Their stack-memory
+bound depends on the strict computation and scheduler assumptions,
+not on the tree representation alone.
+
+The [libfork README](https://github.com/ConorWilliams/libfork#exceptions)
+documents an explicit join obligation: returning or throwing out of
+a live fork-join scope without joining is undefined behavior. It also
+documents that an escaped child exception is delivered at the parent's
+join. Joining at task completion alone does not protect a local whose
+scope ends earlier. Inox should investigate enforcing the stronger
+anchor invariant at the return/unwind boundary of the actual owning
+activation, not merely at Task exit. Our existing on-return trampoline
+is a candidate mechanism; this is not yet a qualified implementation.
+
+Reuse the ideas, not necessarily the C++ coroutine implementation.
+Prioritize scoped linear extension of the control stack, then nested
+suspended generators, then stack-dependent cooperative Tasks. Keep
+the VM's direct arithmetic and separate named search, frame ownership,
+exception visibility, and scheduling. Consider lazy materialization
+and a bounded reusable segment cache after measuring the simple
+implementation. Work stealing across native threads is a separate
+stage from cooperative scheduling; the above bounds and published
+performance results do not transfer automatically to Inox.
