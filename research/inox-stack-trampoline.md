@@ -60,6 +60,21 @@ These are not mutually exclusive categories of data structure. A view, for examp
 
 The comparison is thus about the total path from producing data to consuming them, rather than a contest between abstract container APIs. By coordinating representation at that interface, we can sometimes eliminate an entire phase of work. The return trampoline supplies the mechanism for temporarily adopting that representation and restoring the surrounding context.
 
+### A common case: accumulate first, compute afterwards
+
+A particularly common producer-consumer pattern is the progressive accumulation of data whose final quantity may not be known in advance: a batch of events, incoming message arguments, intermediate results, or a collection assembled from several sources. The producer appends cells to a growable collection until some condition triggers processing.
+
+If this collection is designed to cooperate with the execution model, its accumulation phase can prepare the very storage on which the later computation will operate. At the handoff, the consumer adopts the completed collection as its working stack rather than allocating and populating another one. The results can remain in the same collection if the result contract permits it.
+
+```text
+Conventional: accumulate → collection → copy to working stack → compute
+Cooperative:  accumulate → collection ── adopt as working stack ──→ compute in place
+```
+
+The gain is not the elimination of accumulation itself, or of any growth and relocation required while accumulating. It is the elimination of an additional transfer at the transition from accumulation to execution. The collection changes its operational role, not its backing storage at that transition. The return trampoline makes this change temporary and restores the caller's context when processing finishes.
+
+This also suggests a concrete comparative workload: append the same sequence of values, then reduce or transform them under identical result and mutation contracts. Compare total accumulation and processing cost for a separate copied working stack, ordinary in-place access, and adoption of the accumulated storage. Vary batch size, growth policy and processing intensity, and account separately for growth-related transfers and the transfer at the producer-consumer handoff.
+
 ## How can execution come to the data?
 
 A function call transfers control to some code and arranges what will happen when that code finishes. Usually we concentrate on the first part. The second is equally useful.
