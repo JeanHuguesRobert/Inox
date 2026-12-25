@@ -1,0 +1,29 @@
+Qualified candidate SHA-256:
+6988d7846b1edcc1fa4e2a3bda63fdf1c504bb241e4fbc4fdd636251ca0ab867  lib/inox.ts
+Existing method protocol:
+Method protocol: 50/50
+Existing logical control:
+InoxProlog: 40/40
+Existing stack-context suite: exit 0; 81 checks reported
+Target generation, shared syntax and REPL separation: PASS (native compilation not asserted)
+New tests, four execution modes:
+PASS js replace the native step with an Inox verb
+PASS js capture and replay the same terminal continuation three times
+PASS js a failed replay does not destroy the next alternative
+PASS js 55 selectors and control-stack relocation
+Path continuations: 4/4
+PASS js replace the native step with an Inox verb
+PASS js capture and replay the same terminal continuation three times
+PASS js a failed replay does not destroy the next alternative
+PASS js 55 selectors and control-stack relocation
+Path continuations: 4/4
+PASS native replace the native step with an Inox verb
+PASS native capture and replay the same terminal continuation three times
+PASS native a failed replay does not destroy the next alternative
+PASS native 55 selectors and control-stack relocation
+Path continuations: 4/4
+PASS native replace the native step with an Inox verb
+PASS native capture and replay the same terminal continuation three times
+PASS native a failed replay does not destroy the next alternative
+PASS native 55 selectors and control-stack relocation
+Path continuations: 4/4
