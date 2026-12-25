@@ -42,6 +42,24 @@ In-place execution:    collection ←── switch execution context ── comp
 
 The distinction matters because a transfer is work even when it does not contribute to the computation's result. Avoiding that work can reduce memory traffic and temporary storage. It does not imply that physical memory, the processor, or the compiled code itself moves: what changes is the execution context's reference to the data.
 
+## Cooperative data structures
+
+Avoiding a copy is not merely an optimization to apply after a data structure has been designed. It can be a design objective of the structure itself. If the eventual computation is known to operate on an execution stack, the producer can organize the data in a representation compatible with that stack from the outset. The consumer can then adopt the collection rather than reconstruct it.
+
+We use *cooperative data structures* here to describe this relationship: the data representation and the execution model are designed to cooperate. The structure is not an active agent; its layout, ownership and lifetime make a particular kind of processing possible without an intermediate transfer.
+
+There are several ways to connect a collection to a computation:
+
+| Approach | How the computation accesses the data | Trade-off |
+|---|---|---|
+| Materialize a separate working representation | Transfer or convert the input into the representation expected by the consumer | Independent layout and lifetime; potentially additional copying, allocation and memory traffic |
+| Operate through a reference, view or iterator | Keep the collection in place and access its elements through an existing interface | Can already avoid copies; access costs depend on the representation and compiler |
+| Adopt a compatible collection as the execution context | Bind the ordinary execution registers to its existing storage | Avoids the intermediate transfer while retaining the ordinary execution vocabulary and direct addressing in a suitable VM |
+
+These are not mutually exclusive categories of data structure. A view, for example, may itself be part of a cooperative design. Nor do conventional implementations always copy. The specific opportunity explored here arises when the consumer would otherwise materialize a working stack, yet the producer can supply compatible storage and permit the corresponding in-place mutations. Ownership transfer or borrowing can preserve that storage without changing its address. If the original contents must remain unchanged, an independent copy may instead be necessary.
+
+The comparison is thus about the total path from producing data to consuming them, rather than a contest between abstract container APIs. By coordinating representation at that interface, we can sometimes eliminate an entire phase of work. The return trampoline supplies the mechanism for temporarily adopting that representation and restoring the surrounding context.
+
 ## How can execution come to the data?
 
 A function call transfers control to some code and arranges what will happen when that code finishes. Usually we concentrate on the first part. The second is equally useful.
@@ -126,6 +144,8 @@ After the final integration, matched measurements showed less than one percent d
 The practical objective is to eliminate data transfers that contribute nothing to the result. For a transfer of `n` cells of `s` bytes each, the logical payload copied is `n × s` bytes in one direction, and potentially twice that if results of the same size must be copied back. This is a cost model, not a measured bandwidth result. The savings grow with the volume of avoidable transfers, whereas the fixed context-switch operations do not grow with collection length. The mechanism also avoids requiring another buffer merely to execute the computation.
 
 The measurements establish a complementary result: enabling this locality-oriented mechanism need not impose a detectable penalty on unrelated ordinary workloads. They do not measure the latency of switching contexts, cache effects, memory traffic, or end-to-end message-processing speedup. Measuring those quantities against an explicit copying baseline would directly test the benefit of bringing execution to the data.
+
+A useful comparative experiment would execute the same computation with three implementations: copy into a separate stack (and copy back only if the result contract requires it), operate on the original data via a reference or view, and adopt compatible storage as the execution stack. All must produce equivalent observable results and honor the same ownership and mutation contract. Vary collection size and computation intensity; measure the entire preparation/execution/restoration path, additional bytes transferred, temporary storage, and time. Include the cost of constructing a cooperative representation if it differs from the alternatives. This would identify when avoided transfers dominate the overhead, when ordinary in-place access is sufficient, and when the trampoline is useful principally because it lets us reuse the normal instruction vocabulary. This is a proposed experiment, not a result of the existing measurements.
 
 The [reproducible experiments](../experiments/stack-trampoline-20261224/README.md) contain the initial and optimized patches, benchmark code and raw samples. The [integration record](https://github.com/JeanHuguesRobert/Inox/blob/2c8bb1aaf8925211c52ab4b5f1a78ac61f0f31bb/research/inox-stack-trampoline.md#integration-update--2026-12-25) retains the subsequent numerical results. Comparisons used the same ARM64 host, GCC optimization flags, pinned CPU, equal work, alternating baseline/candidate processes and ten samples per variant and workload, without dispatch instrumentation.
 
