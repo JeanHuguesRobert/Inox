@@ -736,9 +736,9 @@ Ranges work over ranges too, this creates sub ranges. When such ranges are made 
 
 So a ranges can be many things that would be rather complex to implement without them. They get even more powerfull when tags are used to express limits and offsets inside complex objects, instead of integer positions (ToDo).
 
-This range concept will be enhanced in the future to support more complex things like pattern matching, unification and maybe even backtracking, as in Prolog.
+This range concept is intended to support pattern matching, unification and backtracking. The first opt-in implementation (2026-12-25) separates [logical Ranges and unification from generic search control](inox-logical-control.md); Horn-clause resolution is an application rather than a new language syntax.
 
-Under the hood there are 3 types of ranges: _to_, _but_ and _for_. _to_ ranges have an indexed upper limit. _but_ have an indexed upper limit too but it is not included in the range. _for_ range have a length instead of an upper limit. The `..` operators create a _but_ range, the `...` operators creates a _to_ range and the `::` operators create a _for_ range.
+The three original slice subtypes are _to_, _but_ and _for_. The opt-in logical subtype additionally stores a full Cell with an explicit bound flag. _to_ ranges have an indexed upper limit. _but_ have an indexed upper limit too but it is not included in the range. _for_ range have a length instead of an upper limit. The `..` operators create a _but_ range, the `...` operators creates a _to_ range and the `::` operators create a _for_ range.
 
 
 The class hierarchy

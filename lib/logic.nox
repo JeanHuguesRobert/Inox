@@ -1,0 +1,106 @@
+~~ Logical data — GPT-6.2 under Jean Hugues Noel Robert, 2026-12-25.
+~~ Generic unification of values and finite acyclic stacks, independent of search.
+~~ A trail owns references to newly bound Ranges, in binding order.
+
+to logic.var range.logic-new .
+to logic.deref range.logic-value .
+to logic.stack? class-of stack/ = .
+~~ Rollback adopts the trail's backing as the execution data stack.
+~~ Make room for temporary operands BEFORE borrowing, never while borrowed.
+to logic.rewind
+  >trail >mark
+  $trail stack.length >length
+  if: ( $mark 0 < ) ( $mark $length > ) or then: { "Invalid logical trail checkpoint" raise };
+  $length $mark = return-if
+  8 $trail stack.reserve
+  $trail stack.enter
+  while: { data-depth $mark > } do: { range.logic-unbind }; .
+
+to logic.occurs?
+  128 reserve-control-stack
+  >term >variable
+  $term logic.deref >resolved
+  if: $variable $resolved identical? then: { true } else: {
+    false >found
+    if: $resolved logic.stack? then: {
+      0 >idx
+      while: { $idx $resolved stack.length < $found not and } do: {
+        $variable $idx $resolved stack.fetch logic.occurs? >found!
+        $idx 1 + >idx!
+      };
+    };
+    $found
+  }; .
+
+to logic.bind
+  >trail >variable >term
+  if: $variable $term logic.occurs? then: { false } else: {
+    $term $variable range.logic-bind >ok
+    if: $ok then: { $variable $trail stack.push };
+    $ok
+  }; .
+
+~~ Internal unifier: no implicit path compression or untrailed writes.
+to logic.unify-inner
+  128 reserve-control-stack
+  >trail logic.deref >right logic.deref >left
+  if: $left $right identical? then: { true } else: {
+    if: $left range.logic-free? then: {
+      $right $left $trail logic.bind
+    } else: {
+      if: $right range.logic-free? then: {
+        $left $right $trail logic.bind
+      } else: {
+        if: $left logic.stack? then: {
+          false >ok
+          if: $right logic.stack? then: {
+            if: $left stack.length $right stack.length = then: {
+              true >ok!
+              0 >idx
+              while: { $ok $idx $left stack.length < and } do: {
+                $idx $left stack.fetch $idx $right stack.fetch $trail logic.unify-inner >ok!
+                $idx 1 + >idx!
+              };
+            };
+          };
+          $ok
+        } else: {
+          $left $right =
+        };
+      };
+    };
+  }; .
+
+~~ Atomic unification: failure undoes every binding made by this attempt.
+to logic.unify
+  >trail >right >left $trail stack.length >mark
+  false >ok
+  try: { $left $right $trail logic.unify-inner >ok! }
+  finally: { if: $ok not then: { $mark $trail logic.rewind }; };
+  $ok .
+
+~~ Freshen a structure. Map contains old/new pairs; repeated
+~~ occurrences of a variable share the same new Range for this activation.
+to logic.fresh
+  128 reserve-control-stack
+  >mapping >term
+  if: $term range.logic? then: {
+    0 >idx false >found
+    while: { $idx $mapping stack.length < $found not and } do: {
+      $idx $mapping stack.fetch $term identical? >found!
+      if: $found not then: { $idx 2 + >idx! };
+    };
+    if: $found then: { $idx 1 + $mapping stack.fetch } else: {
+      logic.var >fresh
+      $term $mapping stack.push $fresh $mapping stack.push $fresh
+    };
+  } else: {
+    if: $term logic.stack? then: {
+      stack.new >fresh 0 >idx
+      while: { $idx $term stack.length < } do: {
+        $idx $term stack.fetch $mapping logic.fresh $fresh stack.push
+        $idx 1 + >idx!
+      };
+      $fresh
+    } else: { $term };
+  }; .

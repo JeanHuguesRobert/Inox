@@ -85,6 +85,7 @@ const probes={
 // active physical backing, including when the backing is extensible.
 const refused=[
  ['alias write','to p stack.enter 42 17 $s stack.push . to t stack.new >s $s p . t','collection is an active execution stack'],
+ ['alias reserve','to p stack.enter 42 100 $s stack.reserve . to t stack.new >s $s p . t','collection is an active execution stack'],
  ['alias clear','to p stack.enter 42 $s stack.clear . to t stack.new >s $s p . t','collection is an active execution stack'],
  ['recursive enter','to p stack.enter $s stack.enter . to t stack.new >s $s p . t','stack.enter: invalid collection'],
  ['ancestor reentry','to inner stack.enter $a stack.enter . to outer stack.enter $b inner . to t stack.new >a stack.new >b $a outer . t','stack.enter: invalid collection'],

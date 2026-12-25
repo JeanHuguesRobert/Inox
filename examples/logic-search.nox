@@ -1,0 +1,35 @@
+~~ Inox logic and search, without any Prolog syntax or clause interpreter.
+~~ Run: node bin/inox.js -e "$(cat lib/search.nox lib/logic.nox examples/logic-search.nox)"
+~~ See research/inox-logical-control.md for the CLI invocation.
+
+to numbers
+  stack.new >values
+  1 $values stack.push
+  2 $values stack.push
+  3 $values stack.push
+  $values .
+
+to main
+  numbers >values
+  ~~ Independent, nested choices with an ordinary numerical constraint.
+  choose: $values do: {
+    >a
+    choose: $values do: {
+      >b
+      $a $b + 4 = search.require
+      $a out "," out $b out " " out
+    };
+  };
+  ~~ Unification and reversible bindings, composed with the same control.
+  "|" out
+  logic.var >x stack.new >trail
+  choose: $values using: $trail undo: { logic.rewind } do: {
+    >candidate
+    $x $candidate $trail logic.unify search.require
+    $x logic.deref 2 > search.require
+    $x logic.deref out
+  };
+  "|" out
+  $x range.logic-free? if: { "free" out };
+  "\n" out .
+main

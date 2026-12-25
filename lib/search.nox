@@ -1,0 +1,45 @@
+~~ Inox search control — GPT-6.2 under Jean Hugues Noel Robert, 2026-12-25.
+~~ Choice is continuation-passing enumeration, not a Prolog instruction.
+~~ A journal is an ordinary stack; rollback defines the meaning of its entries.
+~~ All callbacks consume their arguments. Alternatives are read-only during search.
+
+to search.fail search-failure/ raise .
+to search.require not if: { search.fail }; .
+
+~~ ( checkpoint journal -- ), useful for search without reversible effects.
+to search.no-rollback drop drop .
+
+~~ ( alternative journal rollback-block continuation-block -- )
+~~ The VM guard restores the data-stack frontier on nonlocal failure.
+~~ The on-return continuation rolls back on normal return, failure, or error.
+to search.branch
+  >search-next >search-undo >search-journal >search-alternative
+  $search-journal stack.length >search-mark
+  try: {
+    $search-alternative $search-next run
+  } catch: {
+    >search-reason
+    if: $search-reason search-failure/ identical? not then: {
+      $search-reason raise
+    };
+  } finally: {
+    $search-mark $search-journal $search-undo run
+  }; .
+
+~~ ( alternatives journal rollback-block continuation-block -- )
+~~ The ordinary control stack holds the next alternative and its continuation.
+to search.each
+  128 reserve-control-stack
+  >search-continuation >search-rollback >search-trail >search-alternatives
+  0 >search-index
+  while: { $search-index $search-alternatives stack.length < } do: {
+    $search-index $search-alternatives stack.fetch
+    $search-trail $search-rollback $search-continuation search.branch
+    $search-index 1 + >search-index!
+  }; .
+
+~~ Ordinary Inox keyword syntax, with or without a reversible journal.
+to choose:do:
+  >next >alternatives
+  $alternatives stack.new { search.no-rollback } $next search.each .
+to choose:using:undo:do: search.each .

@@ -1,0 +1,65 @@
+~~ InoxProlog — GPT-6.2 under Jean Hugues Noel Robert, 2026-12-25.
+~~ Terms: scalar atoms, logical Ranges, or nonempty stacks [functor arg ...].
+~~ Goal lists are persistent cons pairs [head tail], with 0 for nil.
+~~ Clauses are pairs [head body]; database is a stack in source order.
+
+to prolog.pair
+  >tail >head stack.new >pair
+  $head $pair stack.push $tail $pair stack.push $pair .
+to prolog.head 0 swap stack.fetch .
+to prolog.tail 1 swap stack.fetch .
+to prolog.term0
+  >functor stack.new >term $functor $term stack.push $term .
+to prolog.term1
+  >arg >functor $functor prolog.term0 >term
+  $arg $term stack.push $term .
+to prolog.term2
+  >arg2 >arg1 >functor $functor $arg1 prolog.term1 >term
+  $arg2 $term stack.push $term .
+
+~~ Concatenate goal spines, sharing all term storage.
+to prolog.prepend
+  128 reserve-control-stack
+  >rest >body
+  if: $body 0 = then: { $rest } else: {
+    $body prolog.head $body prolog.tail $rest prolog.prepend prolog.pair
+  }; .
+
+~~ Built-in logical equality, not assignment.
+to prolog.equality-goal?
+  >goal
+  if: $goal logic.stack? then: {
+    if: $goal stack.length 3 = then: {
+      $goal prolog.head "=" =
+    } else: { false };
+  } else: { false }; .
+
+~~ DFS / SLD resolution. The ordinary Inox control stack retains the
+~~ next clause, the continuation of goals, and each trail checkpoint.
+~~ Callback receives projection while bindings are live; it must consume it.
+to prolog.solve
+  128 reserve-control-stack
+  >callback >projection >trail >db >goals
+  if: $goals 0 = then: { $projection $callback run } else: {
+    $goals prolog.head logic.deref >goal $goals prolog.tail >rest
+    if: $goal "true" = then: {
+      $rest $db $trail $projection $callback prolog.solve
+    } else: {
+      if: $goal "fail" not= then: {
+        if: $goal prolog.equality-goal? then: {
+          $trail stack.length >checkpoint
+          try: {
+            if: 1 $goal stack.fetch 2 $goal stack.fetch $trail logic.unify then: {
+              $rest $db $trail $projection $callback prolog.solve
+            };
+          } finally: { $checkpoint $trail logic.rewind };
+        } else: {
+          $db $trail { logic.rewind } {
+            stack.new logic.fresh >clause
+            $goal $clause prolog.head $trail logic.unify search.require
+            $clause prolog.tail $rest prolog.prepend $db $trail $projection $callback prolog.solve
+          } search.each
+        };
+      };
+    };
+  }; .

@@ -72,6 +72,7 @@ This repository instantiates the **language and runtime substrate layer** of the
 | [AGENTS.md — Inox agent mandate](../AGENTS.md) *(local operational mandate for AI agents working in this repository)* | this repo | 2026-06-13 |
 | [Inox Fast — materializations and experimental performance](inox-fast-materializations.md) *(working paper — native fixes, JavaScript stacks and frames, Wasm kernel and dispatch experiments)* | this repo | 2026-12-24 |
 | [Inox — A collection as an execution stack: the return trampoline](inox-stack-trampoline.md) *(experimental report — programmable return, scoped stack switching and nonlocal cleanup)* | this repo | 2026-12-24 |
+| [Inox logical data and search control](inox-logical-control.md) *(experimental report — logical Ranges, unification and choice continuations)* | this repo | 2026-12-25 |
 | [Corpus Status](corpus-status.md) *(living view — auto-refreshed by `cogentia.js corpus-status`)* | this repo | refreshable |
 | [Concept Index](concepts.md) *(typed concept registry — mapped by `cogentia.js concepts`)* | this repo | refreshable |
 

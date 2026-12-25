@@ -11248,6 +11248,11 @@ const range_type_but = 1;
 // [ n :: l ], from n for l items
 const range_type_for = 2;
 
+// InoxProlog — GPT-6.2 under Jean Hugues Noel Robert, 2026-12-25.
+// A logical Range owns a full Cell, not an integer area address.
+// low is its explicit bound flag (void and zero are valid bindings).
+const range_type_logic = 3;
+
 
 const tag_range_type    = tag( "range-type" );
 const tag_range_low     = tag( "range-low" );
@@ -11367,10 +11372,12 @@ function range_length( c : Cell ) : Length {
 
 
 function range_free( range : Area ){
-  // The binding is stored as an integer address but owns one reference.
+  // The original slice binding owns a raw area address. A logical Range
+  // instead owns a full Cell, released by object_free. Free slices need
+  // neither a subtype check nor a redundant write to an already zero value.
   const binding = range_get_binding( range );
-  range_set_binding( range, 0 );
-  if( binding != 0 ){
+  if( binding != 0 && range_get_type( range ) != range_type_logic ){
+    range_set_binding( range, 0 );
     release_area_reference( binding );
   }
   object_free( range );
@@ -11378,16 +11385,22 @@ function range_free( range : Area ){
 
 
 function range_is_bound( c : Cell ) : boolean {
-  return range_get_binding( c ) != 0;
+  return range_get_type( c ) == range_type_logic ? range_get_low( c ) != 0 : range_get_binding( c ) != 0;
 }
 
 
 function range_is_free( c : Cell ) : boolean {
-  return range_get_binding( c ) == 0;
+  return !range_is_bound( c );
 }
 
 
 function range_textify_into( object : Cell, dest : Cell ){
+  if( range_get_type( object ) == range_type_logic ){
+    const bound = range_is_bound( object );
+    clear( dest );
+    set_text_cell( dest, bound ? "<bound-logic-range>" : "_" );
+    return;
+  }
 
   let bound_object;
 
@@ -11665,14 +11678,16 @@ function dump( c : Cell ) : Text {
       // range
       }else if( class_name_tag == tag_range ){
         buf += "<";
-        if( range_get_type( v ) == range_type_for ){
+        if( range_get_type( v ) == range_type_logic ){
+          buf += range_is_bound( v ) ? "bound-logic-range" : "free-logic-range";
+        }else if( range_get_type( v ) == range_type_for ){
           buf += N( range_get_low( v ) ) + "::" + N( range_get_high( v ) );
         }else if( range_get_type( v ) == range_type_but ){
           buf += N( range_get_low( v ) ) + ".." + N( range_get_high( v ) );
         }else{
           buf += N( range_get_low( v ) ) + "..." + N( range_get_high( v ) );
         }
-        if( range_is_bound( v ) ){
+        if( range_get_type( v ) != range_type_logic && range_is_bound( v ) ){
           buf += "@" + C( range_get_binding( v ) );
         }
         buf += ">";
@@ -16390,6 +16405,40 @@ function primitive_stack_capacity(){
 }
 primitive( "stack.capacity", primitive_stack_capacity );
 
+// Reserve working room before stack.enter without manufacturing live Cells.
+// InoxProlog — GPT-6.2 under Jean Hugues Noel Robert, 2026-12-25.
+function primitive_stack_reserve(){
+  if( TOS - ACTOR_data_stack < 2 * ONE || !is_a_reference( TOS )
+  || type_of( TOS - ONE ) != type_integer ){
+    FATAL( "stack.reserve: expected spare capacity and stack" );
+    return;
+  }
+  const owner = reference_of( TOS );
+  if( area_tag( owner ) != tag_stack ){
+    FATAL( "stack.reserve: expected stack" );
+    return;
+  }
+  if( !collection_payload( owner ) )return;
+  const length = stack_length( owner );
+  const spare = value_of( TOS - ONE );
+  if( spare < 0 || spare > 0x0FFFFFFF - length ){
+    FATAL( "stack.reserve: invalid spare capacity" );
+    return;
+  }
+  if( length + spare > stack_capacity( owner ) ){
+    if( !stack_is_extended( owner ) ){
+      FATAL( "stack.reserve: fixed capacity" );
+      return;
+    }
+    stack_extend( owner, length + spare );
+    stack_set_length( owner, length );
+  }
+  clear( pop() );
+  clear( pop() );
+}
+primitive( "stack.reserve", primitive_stack_reserve );
+
+
 
 /*
  *  stack.duplicate - duplicate the top of a stack object
@@ -17399,6 +17448,10 @@ function primitive_at(){
   } else {
     // The box is not empty, is it a range?
     if( area_tag( value_cell ) == tag_range ){
+      if( range_get_type( value_cell ) == range_type_logic ){
+        FATAL( "@: use range.logic-value for a logical range" );
+        return;
+      }
       // The box is a range, return a bound range
       de&&mand( range_is_free( value_cell ) );
       move_cell( box_cell, the_tmp_cell );
@@ -17447,6 +17500,10 @@ function primitive_at_set(){
     drop();
     pop();
   }else{
+    if( area_tag( value_cell ) == tag_range && range_get_type( value_cell ) == range_type_logic ){
+      FATAL( "@!: use range.logic-bind for a logical range" );
+      return;
+    }
     // Preserve the historical non-box path pending a bound-range audit.
     check_de&&mand_cell_type( box_cell, tag_box );
     clear( value_cell );
@@ -17592,6 +17649,9 @@ function cell_as_text( c : Cell ) : Text {
 
       if( class_tag == tag_range ){
 
+        if( range_get_type( v ) == range_type_logic ){
+          return range_is_bound( v ) ? "<bound-logic-range>" : "_";
+        }
         const binding = range_get_binding( v );
 
         // If not bound, return the length of the range
@@ -17712,6 +17772,10 @@ primitive( "range-for", primitive_range_for );
  */
 
 function primitive_range_over(){
+  if( is_a_range( TOS ) && range_get_type( reference_of( TOS ) ) == range_type_logic ){
+    FATAL( "range.over: logical range is not a slice" );
+    return;
+  }
   const r = pop_reference();
   const composite = pop_reference();
   // ToDo: should return a new range
@@ -17720,6 +17784,97 @@ function primitive_range_over(){
   push_reference( r );
 }
 primitive( "range.over", primitive_range_over );
+
+// These are representation primitives, not a Prolog engine. The caller
+// implements structural occurs-check, trail ownership and rollback.
+function is_logic_range( c : Cell ) : boolean {
+  return is_a_range( c ) && range_get_type( reference_of( c ) ) == range_type_logic;
+}
+
+function primitive_range_logic_new(){
+  const r = allocate_area( tag_range, 4 * size_of_cell );
+  set( r, type_integer, tag_range_type, range_type_logic );
+  set( r + ONE, type_integer, tag_range_low, 0 );
+  set( r + 2 * ONE, type_integer, tag_range_high, 0 );
+  reset( r + 3 * ONE );
+  push_reference( r );
+}
+primitive( "range.logic-new", primitive_range_logic_new );
+
+function primitive_range_logic_is(){
+  const result = is_logic_range( TOS );
+  clear( TOS );
+  set_boolean_cell( TOS, result ? 1 : 0 );
+}
+primitive( "range.logic?", primitive_range_logic_is );
+
+function primitive_range_logic_free(){
+  const result = is_logic_range( TOS ) && range_is_free( reference_of( TOS ) );
+  clear( TOS );
+  set_boolean_cell( TOS, result ? 1 : 0 );
+}
+primitive( "range.logic-free?", primitive_range_logic_free );
+
+// Follow links, without path compression: no implicit changes to trail.
+function primitive_range_logic_value(){
+  let c = TOS;
+  while( is_logic_range( c ) && range_is_bound( reference_of( c ) ) ){
+    c = reference_of( c ) + 3 * ONE;
+  }
+  if( c == TOS )return;
+  // Acquire the result before releasing the root, which may own the
+  // entire alias chain. No temporary data-stack Cell is required.
+  const v = value_of( c );
+  const i = info_of( c );
+  if( is_a_reference( c ) )area_lock( v );
+  clear( TOS );
+  init_cell( TOS, v, i );
+}
+primitive( "range.logic-value", primitive_range_logic_value );
+
+// ( value free-variable -- success? ). Reject direct/alias cycles and
+// rebinding. Structural cycles must be rejected by the language-level caller.
+function primitive_range_logic_bind(){
+  if( TOS - ACTOR_data_stack < 2 * ONE ){
+    FATAL( "range.logic-bind: expected value and logical range" );
+    return;
+  }
+  const receiver = TOS;
+  const source = TOS - ONE;
+  let ok = is_logic_range( receiver ) && range_is_free( reference_of( receiver ) );
+  if( ok ){
+    const r = reference_of( receiver );
+    let c = source;
+    while( is_logic_range( c ) ){
+      const other = reference_of( c );
+      if( other == r ){ ok = false; break; }
+      if( range_is_free( other ) )break;
+      c = other + 3 * ONE;
+    }
+    if( ok ){
+      copy_cell( source, r + 3 * ONE );
+      range_set_low( r, 1 );
+    }
+  }
+  clear( pop() );
+  clear( TOS );
+  set_boolean_cell( TOS, ok ? 1 : 0 );
+}
+primitive( "range.logic-bind", primitive_range_logic_bind );
+
+// ( variable -- ). The trail owns a reference until after this operation.
+function primitive_range_logic_unbind(){
+  if( !is_logic_range( TOS ) ){
+    FATAL( "range.logic-unbind: expected logical range" );
+    return;
+  }
+  const r = reference_of( TOS );
+  range_set_low( r, 0 );
+  clear( r + 3 * ONE );
+  clear( pop() );
+}
+primitive( "range.logic-unbind", primitive_range_logic_unbind );
+
 
 
 /* ----------------------------------------------------------------------------
