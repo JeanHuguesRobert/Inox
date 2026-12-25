@@ -313,3 +313,37 @@ Principal decision on any deliberate performance trade-off.
 **Status:** design direction confirmed by the Principal; implementation
 migration not yet performed. The current qualified InoxProlog remains
 unchanged.
+
+## Dialects and logical notation (2026-12-25)
+
+The Principal recalls the original, partly implemented notion of an Inox
+dialect in the discussion of readable logical control structures. Preserve
+the distinction between Horn clauses, their operational execution, and
+their surface notation. Prolog's conjunction, disjunction, committed
+if-then-else and repetition can benefit from syntactic sugar without
+altering their semantics. Do not equate committed logical choice with
+ordinary Boolean branching or with unrestricted disjunction.
+
+This connects directly to existing Inox infrastructure:
+`lib/inox.ts` has per-dialect token aliases, rescanning, style-dependent
+comment and definition delimiters, and the `dialect!`, `alias`,
+`dialect-alias` and `import-dialect` verbs. Its historical `prolog` style
+already selects percent comments, `clause` and dot delimiters, and
+aliases `write` to `out`; the tokenizer contains an explicit TODO for
+Horn clauses. The style-selection hook for Prolog dates back at least
+to commit [e68aa8b](https://github.com/JeanHuguesRobert/Inox/commit/e68aa8b)
+(2021-06-28). This is evidence of a design intention, not a complete
+Prolog grammar or logical execution mechanism.
+
+A possible direction is to express readable logical notation through
+the general dialect and compiler facilities, sharing the executable
+representations, Range machinery, unifier and control stack with
+ordinary Inox. A dialect is not necessarily a separate interpreter.
+Simple aliases alone cannot implement structural rewriting or the
+semantics of logical control. Evaluate the original dialect design
+before introducing any new compiler hook; the exact notation and
+scope of that extension are not yet decided. This does not revive
+the previously rejected requirement for a standard Prolog parser.
+
+See [Dialects and Aliases in the specification](inox-spec.md#dialects)
+and [the abstract Inox contract](abstract-inox-contract.md).
