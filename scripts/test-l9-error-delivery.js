@@ -29,6 +29,7 @@ const cases=[
  // Their delivery is cooperative: a root actor can regain execution while
  // the child's pending error is still queued. A second dispatch consumes it.
 
+ ['uncaught child FATAL in borrowed stack preserves reason and sibling', 'to p stack.enter 42 "BOOM" FATAL . to a stack.new p . to b "GOOD" out . to t l9-root .spawn( a/ as-verb definition ) >bad l9-root .spawn( b/ as-verb definition ) >good $bad .resume $good .resume l9-dispatch-next "R" out $bad .failure? out $good .done? out $bad .error out . t', 'GOODR11BOOM'],
  ['uncaught child FATAL fails task without killing sibling', 'to a "BAD" FATAL "WRONG" out. to b "GOOD" out. to p l9-root .spawn( a/ as-verb definition ) >bad l9-root .spawn( b/ as-verb definition ) >good $bad .resume $good .resume l9-dispatch-next "R" out $bad .failure? out $good .done? out $bad .error out. p', 'GOODR11BAD'],
  ['uncaught child error notifies parent on its next scheduler turn', 'to a "BOOM" FATAL. to p l9-root .spawn( a/ as-verb definition ) >bad $bad .id >id $bad .resume l9-dispatch-next l9-dispatch-next l9-root failed-children/ object.@ array.length out $id 1 - l9-task-registry array.get type-of out. p', '1void'],
  ['guarded child raise does not mark task failed', 'to a { "BOOM" raise } { >e "RECOVER" out } run-guarded. to p l9-root .spawn( a/ as-verb definition ) >kid $kid .resume l9-dispatch-next $kid .done? out $kid .error nothing? out. p', 'RECOVER11'],

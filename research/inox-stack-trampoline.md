@@ -3,7 +3,7 @@ title: "Inox — A collection as an execution stack: the return trampoline"
 author: GPT-6.2 under Jean Hugues Noël Robert's direction
 affiliation: unknown
 date: 2026-12-24
-last_modified_at: 2026-12-24
+last_modified_at: 2026-12-25
 license: unknown
 language: en
 status: working-paper
@@ -117,3 +117,33 @@ Same ARM64 Fracta2 CPU, pinned CPU 1, GCC 13.3 `-O3 -DINOX_FAST`, ABBA process o
 The [experimental evidence directory](../experiments/stack-trampoline-20261224/README.md) contains the exact optimized runtime patch, the first candidate patch, the runnable test fixture, the qualification logs, benchmark probe and raw sample summaries. A disposable checkout can reproduce the experiment without altering the installed runtime. The [direct-stack performance constraint](inox-spec.md) and [Fast materializations report](inox-fast-materializations.md) supply the broader context.
 
 This publication freezes an experimental result, not a production release. The next step is to finish the boundary contract and the remaining qualification, rather than prematurely implementing actor mailboxes. The general lesson is already useful: **when the control stack is programmable, a change of execution context can be expressed by composing continuations rather than by adding a new return protocol to the VM.**
+
+
+### Integration update — 2026-12-25
+
+Following the frozen 24 December experiment, FixBugsFirst reproduced four
+concrete failures at destructive control boundaries. The integrated
+candidate refuses `halt-actor` and `clear-control` while a collection is
+borrowed, and refuses a raw `scope-close` only when it would erase the
+current restoration frame. Terminal language failure preserves its owned
+reason in a separate Cell, restores nested borrowed contexts through
+`stack.leave`, then completes the existing actor-local failure protocol.
+It does not execute abandoned user continuations on the fatal path.
+Deliberate raw memory manipulation remains the programmer's responsibility;
+no blanket memory-access guard has been introduced. Suspension while
+borrowed is not supported.
+
+The candidate passed [26 stack-context tests](../scripts/test-stack-context.js)
+in each of historical JS, C++ Normal and C++ Fast, 17 L9 error-delivery
+cases, 12 guarded-exception cases and 41 try/catch/finally cases (148
+in total). The latter suite was resumed in a disjoint second batch after
+a campaign timeout. Matched ARM64 Fast CPU medians were 235.3345 versus
+235.7555 MIPS and 80.0612 versus 80.6777 million internal collection cycles/s
+(reference versus candidate, ten measurements each). Ranges overlap;
+no regression was established on those two workloads. Windows was not
+requalified in this campaign. The previous report and evidence above
+remain the historical experimental record. The implementation and its
+regression tests now belong to the mainline source, not a second VM. The mainline reconstruction matched the qualified JS
+runtime byte for byte. The 78 stack-context cases passed again, alongside
+66 stack-mutation scenarios, 16 stack-growth threshold cases, nine
+actor-stack relocation cases, 30 CLI cases and the target-generation test.

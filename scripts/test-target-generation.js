@@ -46,7 +46,13 @@ try{
  const open=cpp.lastIndexOf('/*ts{',cli);
  assert.ok(open>0 && cpp.indexOf('*/',open)>cpp.indexOf('if( process.argv[ 1 ]',cli));
  // 2026-12-12 — GPT-6.2 under JHR, #5/#33: real shared-source regressions.
- assert.match(cpp,/void primitive_halt_actor\( void \)\{ IP = 0; \}/);
+ // #42: halt must refuse a borrowed execution stack before clearing IP.
+ const halt=cpp.indexOf('void primitive_halt_actor( void ){');
+ assert.ok(halt>=0);
+ const haltBody=cpp.slice(halt,cpp.indexOf('\n}',halt));
+ assert.ok(haltBody.includes('halt-actor: borrowed data stack requires stack.leave'));
+ assert.ok(haltBody.includes('IP = 0;'));
+ assert.ok(haltBody.indexOf('FATAL(')<haltBody.indexOf('IP = 0;'));
  assert.match(cpp,/for\( i32 frame = CSP; frame > target; frame -= ONE \)/);
  assert.match(cpp,/for\( i32 dead = top \+ ONE; dead <= limit; dead \+= ONE \)/);
  // #42: return follows the stored continuation address, not its name.
