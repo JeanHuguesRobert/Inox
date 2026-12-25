@@ -419,3 +419,38 @@ references crossing the segment boundary; ordinary relative addressing
 must remain valid within a segment. Allocation/reuse policy and exact
 verb syntax are open design questions. Measure the boundary cost and
 unaffected execution before choosing a runtime representation.
+
+### Search-specific optimization and inline local caches
+
+The Principal rejects a universal fork-aware predecessor operation and
+prefers studying each kind of stack search individually, preserving
+its particular performance properties. Searches already bounded by
+a physical base can handle a fork outside their linear inner loop.
+Mandatory named-local searches currently omit the physical bound
+check in native Fast; their optimization deserves separate treatment.
+
+The Principal suggests a small cache in the executable definition
+itself (self-modifying code), retaining a heuristic for locating a
+named local without another linear scan. The historical
+`primitive_cached_local` already explores this idea, dating to commit
+[9750483](https://github.com/JeanHuguesRobert/Inox/commit/9750483)
+(2023-06-06). It stores a previous CSP and a located Cell address
+in the instruction's value and adjacent operand Cell. The current
+compiler's handling of `$xxx` still has a TODO to use this primitive;
+ordinary reads use `local` and stores use `local!`.
+
+This historical primitive is not yet a qualified inline cache.
+Review its hit-path dereference and advancement over the operand,
+and the cache validity contract. Equal physical CSP alone is not
+proof that the same activation or nearest named Cell is still live.
+A candidate relative offset can survive relocation or changes of
+activation when the frame shape is proven invariant; merely finding
+the same name at the predicted position does not rule out a nearer
+shadowing local. For dynamic lookup, define a sufficient validity
+guard or fall back to the existing search. Do not introduce global
+per-push bookkeeping just to maintain a speculative cache. Keep
+cross-fork lookup, physical memory lifetime, early binding, and
+dynamic name resolution distinct. Compare direct static offsets
+where provable, guarded inline caching, and linear lookup on realistic
+workloads before adopting any new fast path. No code change or
+performance result is implied.
