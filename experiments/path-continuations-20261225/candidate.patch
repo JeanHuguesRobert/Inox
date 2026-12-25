@@ -1,0 +1,160 @@
+diff --git a/lib/inox.ts b/lib/inox.ts
+index 66e5330..add8c44 100644
+--- a/lib/inox.ts
++++ b/lib/inox.ts
+@@ -24065,9 +24065,44 @@ const tag_run_at_method = tag( "run-@method" );
+  *  run-@method - run an it method on a path described target
+  */
+
++// A path is a chain of ordinary return continuations, not a second runner.
++// Each pending selector is an owned Cell immediately below its continuation.
++const tag_path_step = tag( "path.step" );
++const tag_path_method = tag( "path.method" );
++
++function primitive_path_step(){
++  const member = eat_tag( CSP );
++  CSP -= ONE;
++  const target = TOS;
++  if( check_de && !is_a_reference( target ) ){
++    FATAL( "run-@method: path target is not an object" );
++    return;
++  }
++  const ptr = object_get( reference_of( target ), member );
++  if( ptr == 0 ){
++    FATAL( "Object variable not found, named " + tag_as_text( member ) );
++    return;
++  }
++  // Acquire the result before consuming its possibly sole owner.
++  // The slot just above TOS is empty after scheduling the path.
++  copy_cell( ptr, TOS + ONE );
++  move_cell( TOS + ONE, target );
++  // Tail transfer using the same operation as the ordinary return.
++  pop_ip();
++}
++primitive( "path.step", primitive_path_step );
++
++function primitive_path_method(){
++  const method = eat_tag( CSP );
++  CSP -= ONE;
++  // Tail transfer: restore the original caller IP before method dispatch.
++  pop_ip();
++  run_method( method );
++}
++primitive( "path.method", primitive_path_method );
++
+ function primitive_run_at_method(){
+   // Compiler-internal protocol: args... receiver path-tag... method-tag count.
+-  // An explicit count avoids confusing a member named "it" with the receiver.
+   const count = pop_integer();
+   if( check_de && ( count < 1 || count >= TOS - ACTOR_data_stack ) ){
+     FATAL( "run-@method: missing receiver or method" );
+@@ -24075,26 +24110,28 @@ function primitive_run_at_method(){
+   }
+   const top = TOS;
+   const target = top - count;
+-  let ii = target + ONE;
+-  while( ii < top ){
+-    const member = eat_tag( ii );
+-    if( check_de && !is_a_reference( target ) ){
+-      FATAL( "run-@method: path target is not an object" );
+-      return;
+-    }
+-    const ptr = object_get( reference_of( target ), member );
+-    if( ptr == 0 ){
+-      FATAL( "Object variable not found, named " + tag_as_text( member ) );
+-      return;
+-    }
+-    // Copy before clearing the previous owner: ptr may reside inside it.
+-    copy_cell( ptr, the_tmp_cell );
+-    move_cell( the_tmp_cell, target );
+-    ii += ONE;
++  // The common one-component path needs no new continuation.
++  if( count == 1 ){
++    const method = eat_tag( top );
++    TOS = target;
++    run_method( method );
++    return;
++  }
++  if( !reserve_actor_stack( true, 2 * count + 1 ) )return;
++  defer( tag_run_at_method, IP );
++  // Schedule, in reverse order. No traversal of the target occurs here.
++  // Each selector is transferred, not copied. The data stack keeps the
++  // receiver and arguments; the control stack holds the rest of the path.
++  const step = definition_of( tag_path_step );
++  const finish = definition_of( tag_path_method );
++  for( let selector = top; selector > target; selector -= ONE ){
++    CSP += ONE;
++    raw_move_cell( selector, CSP );
++    defer( selector == top ? tag_path_method : tag_path_step,
++           selector == top ? finish : step );
+   }
+-  const method = eat_tag( top );
+   TOS = target;
+-  run_method( method );
++  pop_ip();
+ }
+
+ primitive( "run-@method", primitive_run_at_method );
+diff --git a/package.json b/package.json
+index 3ef25e9..317eecc 100644
+--- a/package.json
++++ b/package.json
+@@ -30,6 +30,7 @@
+     "test:cli-eval": "node scripts/test-cli-eval.js",
+     "test:l9": "node scripts/test-l9-bootstrap.js",
+     "test:prolog": "node scripts/test-inox-prolog.js",
++    "test:path-continuations": "node scripts/test-path-continuations.js",
+     "test:loop-control": "node scripts/test-loop-control.js",
+     "test:stack-growth-threshold": "node scripts/test-stack-growth-threshold.js",
+     "test:actor-stack-relocation": "node scripts/test-actor-stack-relocation.js",
+diff --git a/scripts/test-path-continuations.js b/scripts/test-path-continuations.js
+new file mode 100644
+index 0000000..c64c2df
+--- /dev/null
++++ b/scripts/test-path-continuations.js
+@@ -0,0 +1,45 @@
++// 2026-12-25 — GPT-6.2 under Jean Hugues Noel Robert.
++// The path suffix is an ordinary sequence of control-stack continuations.
++import assert from 'node:assert/strict';
++import {spawnSync} from 'node:child_process';
++import {fileURLToPath} from 'node:url';
++const cwd = fileURLToPath(new URL('..', import.meta.url));
++const depth = 55;
++const replay = (fail) => `
++  ${fail?'to integer.path-test >v if: $v 2 = then: { "reject" raise }; $v 1 + .':''}
++  to replay-path-tail >control >control return .
++  to branch-path-tail >member >next >xs
++    0 $xs stack.fetch $next $member replay-path-tail out
++    ${fail?'try: { 1 $xs stack.fetch $next $member replay-path-tail out } catch: { out };':'1 $xs stack.fetch $next $member replay-path-tail out'}
++    2 $xs stack.fetch $next $member replay-path-tail out .
++  to path.step control> object.@ control> control> branch-path-tail .
++  to p
++    aa/class{ thing/superclass relay/it-method{ @choices.${fail?'path-test':'succ'}() } }
++    stack.new >xs 1 $xs stack.push 2 $xs stack.push 3 $xs stack.push
++    aa/make{ $xs :choices } .relay .
++`;
++const cases = [
++  ['replace the native step with an Inox verb',
++    'to path.step control> top out object.@ . to p aa/class{ thing/superclass relay/it-method{ @child.it.succ() } } aa/make{ aa/make{ 41 :it } :child } .relay out .',
++    'childit42'],
++  ['capture and replay the same terminal continuation three times',replay(false),'234'],
++  ['a failed replay does not destroy the next alternative',replay(true),'2reject4'],
++  ['55 selectors and control-stack relocation',
++    `to p aa/class{ thing/superclass relay/it-method{ @${'child.'.repeat(depth)}succ() } } 41 >o 1 ${depth} { aa/make{ $o :child } >o! } from:to:do: $o .relay out .`,
++    '42'],
++];
++const args=process.argv.slice(2);
++const native=args.includes('--native');
++const modes=native?[['native',args[args.indexOf('--native')+1],[]]]:
++  [['js',process.execPath,['bin/inox.js']]];
++let passed=0;
++for(const [label,cmd,argv] of modes) for(const [name,source,expected] of cases){
++  const program=source+'\nto t control-depth p "|" out control-depth = out "|" out data-depth out . '+(args.includes('--fast')?'true fast! drop ':'')+'t';
++  const r=spawnSync(cmd,[...argv,'-e',program],{cwd,encoding:'utf8',timeout:15000,env:{...process.env,INOX_WITH_L9:'1',INOX_FULL:'0',INOX_L9:'0'}});
++  assert.equal(r.status,0,name+' '+r.stdout+' '+r.stderr);
++  assert.equal(r.stdout.trim(),expected+'|1|0',name);
++  assert.doesNotMatch(r.stdout+r.stderr,/FATAL:|Assert failure|Assertion failed|missing-verb|Invalid return/);
++  console.log('PASS '+label+' '+name);
++  passed++;
++}
++console.log('Path continuations: '+passed+'/'+passed);

@@ -1,0 +1,271 @@
+{
+  "baseline_revision": "067a9708c2fbca6e9b7e4fd2a12235f515615619",
+  "candidate_source_sha256": "6988d7846b1edcc1fa4e2a3bda63fdf1c504bb241e4fbc4fdd636251ca0ab867",
+  "generated_cpp_sha256": {
+    "baseline": "0e0d0c3977f33197b7adeb7b9d4bef720d27f565072f609f68a23f385fb63e52",
+    "candidate": "c7cbfbbae93b588d27dd8fa5d99ff26fefce3eb40f363c4ea6d879d566ddbff5"
+  },
+  "compiler": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "flags": [
+    "-std=c++17",
+    "-O2",
+    "-DINOX_FAST"
+  ],
+  "architecture": "aarch64",
+  "instrumented_dispatch": false,
+  "microbenchmark": {
+    "rounds": 200000,
+    "cpu_affinity": 1,
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "samples_per_variant": 8,
+    "results": {
+      "0": {
+        "seconds": {
+          "baseline": [
+            0.008827,
+            0.008842,
+            0.008855,
+            0.008835,
+            0.008842,
+            0.008829,
+            0.008827,
+            0.008857
+          ],
+          "candidate": [
+            0.008614,
+            0.008674,
+            0.008609,
+            0.008688,
+            0.008588,
+            0.008637,
+            0.008639,
+            0.008617
+          ]
+        },
+        "median_ns_per_call": {
+          "baseline": 44.1925,
+          "candidate": 43.135
+        },
+        "change_pct": -2.392939978503139
+      },
+      "1": {
+        "seconds": {
+          "baseline": [
+            0.012111,
+            0.012076,
+            0.012271,
+            0.012095,
+            0.012084,
+            0.012087,
+            0.01209,
+            0.012239
+          ],
+          "candidate": [
+            0.015854,
+            0.015795,
+            0.015743,
+            0.015773,
+            0.015412,
+            0.015449,
+            0.015429,
+            0.015446
+          ]
+        },
+        "median_ns_per_call": {
+          "baseline": 60.4625,
+          "candidate": 77.97999999999999
+        },
+        "change_pct": 28.972503617945012
+      },
+      "4": {
+        "seconds": {
+          "baseline": [
+            0.020086,
+            0.020241,
+            0.020102,
+            0.020195,
+            0.020105,
+            0.020126,
+            0.020123,
+            0.020231
+          ],
+          "candidate": [
+            0.028439,
+            0.028457,
+            0.028448,
+            0.028428,
+            0.028452,
+            0.028411,
+            0.028454,
+            0.028403
+          ]
+        },
+        "median_ns_per_call": {
+          "baseline": 100.6225,
+          "candidate": 142.2175
+        },
+        "change_pct": 41.33767298566424
+      },
+      "8": {
+        "seconds": {
+          "baseline": [
+            0.032638,
+            0.032625,
+            0.032681,
+            0.032687,
+            0.0326,
+            0.032652,
+            0.032539,
+            0.032531
+          ],
+          "candidate": [
+            0.047576,
+            0.047541,
+            0.047543,
+            0.047552,
+            0.047615,
+            0.047518,
+            0.047562,
+            0.047632
+          ]
+        },
+        "median_ns_per_call": {
+          "baseline": 163.1575,
+          "candidate": 237.785
+        },
+        "change_pct": 45.73954614406326
+      }
+    }
+  },
+  "end_to_end": {
+    "calls": 30000,
+    "cpu_affinity": 1,
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline",
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "results": {
+      "0": {
+        "source": "to p aa/class{ thing/superclass ping/it-method{ 42 } relay/it-method{ @ping() } } aa/make{ } >o  1 30000 { $o .relay drop } from:to:do: $o .relay out . p",
+        "cpu_seconds": {
+          "baseline": [
+            0.686095,
+            0.68974,
+            0.68465,
+            0.686572
+          ],
+          "candidate": [
+            0.683108,
+            0.683279,
+            0.68087,
+            0.682731
+          ]
+        },
+        "median": {
+          "baseline": 0.6863334999999999,
+          "candidate": 0.6829195
+        },
+        "cpu_change_pct": -0.4974258141267951
+      },
+      "1": {
+        "source": "to p aa/class{ thing/superclass ping/it-method{ 42 } relay/it-method{ @child.ping() } } aa/make{ } >o 1 1 { aa/make{ $o :child } >o! } from:to:do: 1 30000 { $o .relay drop } from:to:do: $o .relay out . p",
+        "cpu_seconds": {
+          "baseline": [
+            0.687244,
+            0.687294,
+            0.68764,
+            0.688579
+          ],
+          "candidate": [
+            0.685222,
+            0.685712,
+            0.68684,
+            0.684498
+          ]
+        },
+        "median": {
+          "baseline": 0.687467,
+          "candidate": 0.685467
+        },
+        "cpu_change_pct": -0.2909230552157416
+      },
+      "4": {
+        "source": "to p aa/class{ thing/superclass ping/it-method{ 42 } relay/it-method{ @child.child.child.child.ping() } } aa/make{ } >o 1 4 { aa/make{ $o :child } >o! } from:to:do: 1 30000 { $o .relay drop } from:to:do: $o .relay out . p",
+        "cpu_seconds": {
+          "baseline": [
+            0.693758,
+            0.6907,
+            0.688746,
+            0.689188
+          ],
+          "candidate": [
+            0.690863,
+            0.688025,
+            0.687646,
+            0.688347
+          ]
+        },
+        "median": {
+          "baseline": 0.689944,
+          "candidate": 0.688186
+        },
+        "cpu_change_pct": -0.25480328838283217
+      },
+      "8": {
+        "source": "to p aa/class{ thing/superclass ping/it-method{ 42 } relay/it-method{ @child.child.child.child.child.child.child.child.ping() } } aa/make{ } >o 1 8 { aa/make{ $o :child } >o! } from:to:do: 1 30000 { $o .relay drop } from:to:do: $o .relay out . p",
+        "cpu_seconds": {
+          "baseline": [
+            0.689837,
+            0.689448,
+            0.692294,
+            0.690422
+          ],
+          "candidate": [
+            0.691333,
+            0.691512,
+            0.693659,
+            0.690208
+          ]
+        },
+        "median": {
+          "baseline": 0.6901295000000001,
+          "candidate": 0.6914225
+        },
+        "cpu_change_pct": 0.18735614113003507
+      },
+      "arithmetic": {
+        "source": "to p 0 1 120000 { 1 + } from:to:do: out . p",
+        "cpu_seconds": {
+          "baseline": [
+            2.068119,
+            2.075089,
+            2.069255,
+            2.066449
+          ],
+          "candidate": [
+            2.077291,
+            2.067058,
+            2.066193,
+            2.062576
+          ]
+        },
+        "median": {
+          "baseline": 2.0686869999999997,
+          "candidate": 2.0666255
+        },
+        "cpu_change_pct": -0.09965258156502399
+      }
+    }
+  }
+}

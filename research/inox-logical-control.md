@@ -183,3 +183,14 @@ usual unbound slice path it no longer reads the subtype or redundantly
 clears a zero value. No measurable material regression is established by
 these three final workloads. This is not a measurement of every Range
 operation or of the performance of the new logical search algorithm.
+
+## Continuation-driven paths (follow-up experiment)
+
+The Principal clarified that a Range describes a path whose endpoint may
+be bound or free, and identified the hard-coded run-time path traversal
+as a barrier to backtracking. The
+[2026-12-25 continuation-driven path experiment](../experiments/path-continuations-20261225/README.md)
+demonstrates terminal continuation capture, replay, and recovery after a
+failed alternative without changing the runner. Its tested candidate
+is retained as a patch pending a decision on the measured isolated
+path-traversal overhead; it is not the active Range implementation.
