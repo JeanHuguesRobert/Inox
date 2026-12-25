@@ -395,3 +395,27 @@ Qualify anchor lifetime, nested and multiple forks, address stability,
 normal and exceptional completion, and non-regression of ordinary
 stack operations in both native and JS runtimes before adoption.
 No runtime implementation is implied by this design note.
+
+### Scoped stack capacity
+
+The Principal identifies another use of the same stack-fork mechanism:
+a verb can reserve a larger temporary stack segment for its activation
+and return that capacity when the activation returns. Treat this as a
+linear extension (a fork with no independently executing sibling).
+The original segment and its live Cell addresses remain stable. A
+boundary return continuation restores the original stack registers and
+releases the temporary segment when no dependent branch or reference
+still requires it. Nonlocal exits must honor the same lifetime rule.
+
+This differs from the current `reserve_actor_stack` implementation,
+which relocates live Cells and rebases selected VM addresses, then
+releases the original allocation. A scoped reservation can avoid that
+relocation and avoid retaining peak capacity for the entire actor's
+lifetime. No change to ordinary physical stack arithmetic is required.
+
+Start with the control stack. A corresponding data-stack extension
+requires an explicit contract for operands, returned values, and
+references crossing the segment boundary; ordinary relative addressing
+must remain valid within a segment. Allocation/reuse policy and exact
+verb syntax are open design questions. Measure the boundary cost and
+unaffected execution before choosing a runtime representation.
