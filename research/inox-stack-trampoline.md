@@ -132,7 +132,22 @@ The same composition can restore other parts of an execution context. Its repres
 
 In a stack-oriented virtual machine, a data stack is already a collection with a particular operational role. If an ordinary collection has a compatible representation, we can temporarily give it that role rather than moving its contents to a separate execution stack.
 
-One motivation comes from actors: after selecting a message, an actor could execute its handler directly on the stack-shaped arguments of that message. This concerns the selected message, not treating an entire FIFO mailbox as a LIFO stack. It is an application of the pattern, not a requirement for it. Jean Hugues Noël Robert originally considered this possibility while generalizing the use of stacks in Inox; it has not been implemented as a mailbox dispatcher.
+### Origin of the idea: dispatching an actor's messages
+
+Jean Hugues Noël Robert originally conceived the mechanism in the context of an actor receiving and dispatching messages. The actor selects a message and determines which handler should process it. At that point, the message's arguments have already been accumulated somewhere. Why copy them onto the actor's execution stack merely to invoke the handler?
+
+Consider a small message such as `multiply(6, 7)`. If the arguments have been accumulated in a stack-compatible collection, dispatch can select the multiplication handler and adopt that collection as its data stack. The handler executes the ordinary multiplication instruction directly on the two existing cells. On return, the trampoline restores the dispatcher's stack so it can continue receiving and dispatching messages. The result can remain in the message's collection if the message protocol permits it.
+
+```text
+Conventional: receive → select handler → copy arguments → call → resume dispatch
+Cooperative:  receive → select handler → adopt argument stack → call → restore → resume dispatch
+```
+
+This is a small, potentially very frequent operation, not primarily a technique for large data sets. The opportunity is to eliminate repeated, structurally unnecessary copies of even a few cells. The message's representation cooperates with the handler's execution model. The selected message, not the entire mailbox, becomes the temporary working stack.
+
+This historical motivation led to a more general mechanism for treating collections as execution stacks. The mechanism is now implemented and tested in Inox; this particular actor-dispatch architecture remains an illustrative application of it, rather than a deployed message dispatcher.
+
+### The stack-machine mechanism
 
 For a VM with separate data and control stacks, the basic operation is particularly simple:
 
