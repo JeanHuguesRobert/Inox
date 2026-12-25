@@ -636,14 +636,14 @@ Falsy values
 
 There is a `boolean` type of value with only two valid values, `true` and `false`.
 
-There are also a few special values, _falsy_ values, such as `0`, `void` or `""` (the empty text) that are often usefull when a _boolean_ value is expected. To convert a value into a boolean value, use the `?` operator. Note that a class can redefine `.?` to convert an object into a boolean value. The result is either `true` or `false`.
+There are also a few special values, _falsy_ values, such as `0`, `void` or `""` (the empty text) that are often usefull when a _boolean_ value is expected. To convert a value into a boolean value, use `truth?`. The result is either `true` or `false`. The former `?` alias was reassigned on 2026-12-25 to construct the free sentinel.
 
 
 ```
 if: ""    then: out( "true" );  ~~ nothing, "" is falsy
 if: void  then: out( "true" );  ~~ nothing, void is falsy
 if: 0     then: out( "true" );  ~~ nothing, 0 is falsy
-if: obj ? then: out( "true" );  ~~ nothing if method .? is defined and returns false
+if: obj truth? then: out( "true" );
 ```
 
 Verbs that expect a _boolean_ value will usually _coerce_ the value of an other type into a _boolean_ value using a simple rule : everything whose value is zero is false, everthing else is true.
@@ -766,6 +766,24 @@ type, bound bit or allocation is required to represent freedom. Ordinary
 of `free` applies to logical unification, not every ordinary use of
 symbols in Inox. A bare sentinel is not a variable identity: two distinct
 locations containing it can be bound independently.
+
+The ordinary inline verb `?` (stack effect `-- free`) pushes the symbol
+`free`, exactly as `/free` does. It does not allocate or establish an
+identity. The former boolean conversion remains available as `truth?`.
+In Range construction this makes a free component expressible without
+new syntax. For example, a prospective `3 ... ?` describes an interval
+whose upper endpoint is undetermined, not infinite. The semantics of
+unification of Range components and their typed storage remain to be
+implemented; existing numeric slice constructors still require integers.
+
+The ordinary inline verb `?` (stack effect `-- free`) pushes the symbol
+`free`, exactly as `/free` does. It does not allocate or establish an
+identity. The former boolean conversion remains available as `truth?`.
+In Range construction this makes a free component expressible without
+new syntax. For example, a prospective `3 ... ?` describes an interval
+whose upper endpoint is undetermined, not infinite. The semantics of
+unification of Range components and their typed storage remain to be
+implemented; existing numeric slice constructors still require integers.
 
 Distinguish an unanchored Range (no root) from an anchored Range whose
 endpoint contains `free`. A linked endpoint may itself contain a Range
@@ -1451,7 +1469,8 @@ This is a list of the primitives that are currently implemented in the Iɴᴏx c
 | same? | true if two objects or two values are the same one |
 | identical? | like same? but it is not an operator |
 | different? | true unless two objects or two values are the same one |
-| ? | operator |
+| truth? | convert a value into a boolean |
+| ? | push the symbol free |
 | something? | operator, true unless void? is true |
 | void? | operator - true when TOS is of type void and value is 0. |
 | true? | operator |

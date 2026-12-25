@@ -71,6 +71,7 @@
     "test:inox-guarded-exceptions": "node scripts/test-inox-guarded-exceptions.js",
     "test:inox-try-finally": "node scripts/test-inox-try-finally.js",
     "test:cop-crash": "node experiments/javascript-inox/graph-cop-crash-demo.mjs",
+    "test:free-symbol": "node scripts/test-free-symbol.js",
     "test:javascript-inox": "npm run build && node --test experiments/javascript-inox/*.test.js experiments/javascript-inox/graph-event-wait.test.mjs experiments/javascript-inox/graph-chain.test.mjs tools/inox-image/test.mjs"
   },
   "repository": {

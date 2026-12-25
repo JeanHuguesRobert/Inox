@@ -13533,7 +13533,7 @@ function unary_boolean_operator( n : ConstText, fun : Function ) : void {
 
 
 /*
- *  ? - operator
+ *  truth? - convert a value to a boolean
  */
 
 const tag_is_truth = tag( "truth?" );
@@ -13553,7 +13553,7 @@ function primitive_is_truth(){
 }
 primitive( "truth?", primitive_is_truth );
 
-operator_primitive( "?", primitive_is_truth );
+// The ? verb is defined in bootstrap.nox as the free sentinel.
 
 
 /*

@@ -88,17 +88,21 @@ to void-constant  _ swap, make.constant
 to void-global    _ swap, make.global
 to void-local     _ swap, make.local
 
+~~ 2026-12-25 — Principal decision: ? pushes the ordinary free symbol.
+~~ Former boolean conversion remains available as truth?.
+to ? /free . inline
+
 to init-globals
   constant: inox-version/       is: "v0.4.0";
   constant: inox-version-time/  is: 1674589501; ~~ ToDo: overflow when ms
-  constant: true/               is: 1 ? :true;
+  constant: true/               is: 1 truth? :true;
   constant: false/              is: 0   :false;
-  constant: on/                 is: 1 ? :on;
-  constant: off/                is: 0 ? :off;
-  constant: yes/                is: 1 ? :yes;
-  constant: no/                 is: 0 ? :no;
-  constant: failure/            is: 0 ? :failure;
-  constant: success/            is: 1 ? :success;
+  constant: on/                 is: 1 truth? :on;
+  constant: off/                is: 0 truth? :off;
+  constant: yes/                is: 1 truth? :yes;
+  constant: no/                 is: 0 truth? :no;
+  constant: failure/            is: 0 truth? :failure;
+  constant: success/            is: 1 truth? :success;
   constant: with/               is: with/ :with;
   global:   safe/               is: "safe";
 init-globals
