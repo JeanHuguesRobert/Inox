@@ -27,11 +27,22 @@ review:
 
 # A collection as an execution stack
 
-*Programming the continuation instead of complicating the virtual machine.*
+*Bring the computation to the data, rather than moving the data to the computation.*
 
-The principal benefit is to let ordinary code run in a different execution context without changing that code or burdening every ordinary instruction with context-management work. A return trampoline places restoration in the continuation itself. For stack-compatible collections, this also avoids copying their contents into a separate execution stack.
+The principal objective is **data locality**: execute a computation where its data already reside, instead of transferring those data to a separate execution stack. When a collection has a compatible representation, make its existing storage the active data stack, run the usual instructions directly on it, and restore the previous execution context afterwards.
 
-## What if a return were programmable?
+This is an application of the locality principle within a virtual machine. The return trampoline is the means, not the objective: it makes the temporary change of execution context composable without adding context-management work to every ordinary instruction.
+
+```text
+Conventional transfer: collection ──copy──→ execution stack ──process──→ result
+In-place execution:    collection ←── switch execution context ── computation
+                         │
+                         └── process the cells in their existing storage
+```
+
+The distinction matters because a transfer is work even when it does not contribute to the computation's result. Avoiding that work can reduce memory traffic and temporary storage. It does not imply that physical memory, the processor, or the compiled code itself moves: what changes is the execution context's reference to the data.
+
+## How can execution come to the data?
 
 A function call transfers control to some code and arranges what will happen when that code finishes. Usually we concentrate on the first part. The second is equally useful.
 
@@ -112,7 +123,9 @@ An experiment in Inox made this distinction measurable. An initial implementatio
 
 After the final integration, matched measurements showed less than one percent difference between median throughputs for both ordinary arithmetic dispatch and internal collection push/pop. The sample ranges overlapped. There was **no confirmed slowdown in these two workloads**, nor evidence that the trampoline made them faster.
 
-The important result is not the absolute instruction rate. It is that the mechanism can be added without making every ordinary instruction pay for it. These measurements assess the cost imposed on existing workloads; they do not measure the latency of entering and leaving the borrowed stack or establish an end-to-end speedup for message handling. Avoiding a copy is an architectural opportunity whose benefit depends on the application.
+The practical objective is to eliminate data transfers that contribute nothing to the result. For a transfer of `n` cells of `s` bytes each, the logical payload copied is `n × s` bytes in one direction, and potentially twice that if results of the same size must be copied back. This is a cost model, not a measured bandwidth result. The savings grow with the volume of avoidable transfers, whereas the fixed context-switch operations do not grow with collection length. The mechanism also avoids requiring another buffer merely to execute the computation.
+
+The measurements establish a complementary result: enabling this locality-oriented mechanism need not impose a detectable penalty on unrelated ordinary workloads. They do not measure the latency of switching contexts, cache effects, memory traffic, or end-to-end message-processing speedup. Measuring those quantities against an explicit copying baseline would directly test the benefit of bringing execution to the data.
 
 The [reproducible experiments](../experiments/stack-trampoline-20261224/README.md) contain the initial and optimized patches, benchmark code and raw samples. The [integration record](https://github.com/JeanHuguesRobert/Inox/blob/2c8bb1aaf8925211c52ab4b5f1a78ac61f0f31bb/research/inox-stack-trampoline.md#integration-update--2026-12-25) retains the subsequent numerical results. Comparisons used the same ARM64 host, GCC optimization flags, pinned CPU, equal work, alternating baseline/candidate processes and ten samples per variant and workload, without dispatch instrumentation.
 
@@ -180,4 +193,4 @@ The [mainline integration](https://github.com/JeanHuguesRobert/Inox/commit/2c8bb
 - **Forth:** [reference implementations](https://forth-standard.org/standard/implement) describe stack-pointer operations. The [portability guide](https://forth-standard.org/standard/port) explains why direct stack access depends on the implementation.
 - **Actor systems:** [Erlang processes](https://www.erlang.org/docs/20/reference_manual/processes.html) illustrate asynchronous message selection and scheduling. A request-local execution stack is complementary to those mechanisms.
 
-The general lesson is that **a programmable continuation can absorb context-management work that would otherwise be distributed throughout an interpreter.** A return is not merely the end of a computation; it is an opportunity to compose the next one.
+The general lesson is a reversal of perspective: **bring execution to the data instead of bringing data to the execution.** A programmable continuation is what makes this practical at the level of a stack machine. It restores the surrounding context when the local computation is complete, while leaving the ordinary instruction path unchanged.
