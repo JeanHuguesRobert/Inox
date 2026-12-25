@@ -347,3 +347,51 @@ the previously rejected requirement for a standard Prolog parser.
 
 See [Dialects and Aliases in the specification](inox-spec.md#dialects)
 and [the abstract Inox contract](abstract-inox-contract.md).
+
+## Stack forks and scoped descendant Tasks (2026-12-25)
+
+The Principal proposes a tree of physically contiguous stack segments.
+A child segment links to an exact fork anchor in its parent's stack.
+Ordinary physical address arithmetic, direct TOS/CSP registers, and
+ordinary push/pop/call/return must remain unchanged. Named searches
+(locals, sentinels, dynamic contexts) may traverse the link at a segment
+boundary; do not generalize every predecessor operation into a logical
+stack traversal. A fork can be represented at a known segment boundary,
+allowing an ordinary linear inner search loop. This is a candidate
+representation, not a decision to add a test to every stack operation.
+
+The parent must not pop past a live fork anchor or invalidate the
+shared prefix. In particular, the Principal proposes a kind of Task
+whose children inherit the parent's execution context through stack
+forks, with the strong rule that the parent cannot return from its
+owning activation while any such child remains active. A suspended or
+finalizing child is still active for this purpose. Ordinary returns
+within the parent activation are not the destruction of that activation.
+This rule is transitive over descendants. Retaining an allocation alone
+is insufficient: the relevant Cells must remain live and stable.
+
+The existing L8 Task-local binding chain (`var`, `get`, `set`,
+`binding`) is a historical precedent for inherited context. Its
+`lib/l8.js` explicitly documents the loss of inherited bindings when a
+spawned child outlives its parent. L9 currently supports independently
+spawned Tasks and transfers live descendants to a grandparent at
+completion; its managed generators have a more restricted lifetime.
+The proposed stack-dependent Task is a distinct, scoped form, not a
+silent change to those existing contracts.
+
+A candidate implementation uses a fork-boundary return trampoline to
+join dependent children before the owning activation can be discarded,
+without inserting a test on every ordinary return. Exceptional and
+nonlocal exits must also preserve the anchor until dependent children
+have completed their unwind and released it. Whether to wait normally,
+cancel and join on exceptional exit, or expose another policy is not yet
+decided. A cancellation request alone is not completion. Do not
+implicitly grant cross-branch exception-handler visibility merely
+because named data lookup can traverse a fork. Keep the physical
+topology, lookup policy, mutation semantics, scheduling, and ownership
+distinct.
+
+Qualify anchor lifetime, nested and multiple forks, address stability,
+normal and exceptional completion, and non-regression of ordinary
+stack operations in both native and JS runtimes before adoption.
+No runtime implementation is implied by this design note.
