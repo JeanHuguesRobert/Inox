@@ -966,6 +966,33 @@ experiment on a known early-bound primitive over a parser special
 case for the token spelling or a premature general optimizer.
 No implementation or new flag in this study.
 
+#### Explicit construction directives before inference (Principal clarification, 2026-12-26)
+
+Do not turn the compiler into a complicated recognizer of optimization
+opportunities. Prefer explicit programmer-directed construction through
+ordinary immediate Inox verbs; these may emit code, record unresolved
+references, resolve them and manage local construction contexts. The
+compiler core should supply the smallest reusable operations, not
+hardcode each structure or try to infer the programmer's intent.
+A bound definition can carry an explicitly declared compilation action;
+this does not require pattern recognition or a general AST optimizer.
+
+The [Forth control-flow stack rationale](https://forth-standard.org/standard/rationale#rat:usage:controlstack)
+and [IF](https://forth-standard.org/standard/core/IF),
+[ELSE](https://forth-standard.org/standard/core/ELSE),
+[BEGIN](https://forth-standard.org/standard/core/BEGIN) provide a
+close example: immediate construction actions manage unresolved
+origins and destinations on a compile-time stack. An alternative can
+be constructed directly, without first compiling blocks and then
+trying to eliminate them. Use stable indices into the construction
+buffer rather than raw pointers across buffer growth. Preserve the
+ordinary dynamic block forms; explicit branch-building forms can
+have their own specified semantics. No adoption of Forth spelling,
+new syntax, additional flags or general optimizer is implied.
+Next experiment: expose minimal emission/mark/resolution operations
+and express one nested control form in Inox, qualifying the generated
+code. Keep compilation-context overhead off the execution hot path.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
