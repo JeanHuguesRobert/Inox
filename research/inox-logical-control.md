@@ -1185,6 +1185,66 @@ to source affect subsequent compilation, not automatically existing
 early-bound code. No network resolution, macro substitution engine,
 new flag, implementation or adopted directive syntax in this study.
 
+#### Text streams as the general input-source model (2026-12-26)
+
+The Principal identifies streams as another source of text. Treat a
+string, textual Range, file, terminal, pipe, socket or programmable
+generator as different providers of text, not different tokenizers.
+Forth [SOURCE](https://forth-standard.org/standard/core/SOURCE),
+[REFILL](https://forth-standard.org/standard/core/REFILL) and
+[INCLUDED](https://forth-standard.org/standard/file/INCLUDED) separate
+provider, buffer, cursor and nested source specification.
+[Lua load](https://www.lua.org/manual/5.4/manual.html#pdf-load)
+accepts a reader function producing successive pieces of source.
+Reuse the existing Inox direction, rather than introduce another parser.
+
+Actual code: TextStreamIterator.next(): Text dates back at least to
+c3b3326 (2022-12-25). tokenizer_set_stream exists but has no caller in
+lib/inox.ts. Native toker_stream is a descriptor; process_whitespaces
+attempts refill, but its simulated EOF space also overwrites the first
+character of a successful refill. refill_next pads beyond the current
+buffer with spaces rather than looking across chunks. Raw input and
+input-until still use the finite-text cursor. The native fast_getline
+uses singleton buffer state, discards buffered data when switching
+descriptors, adds a newline to a final unterminated line, and treats
+an overlong line or read failure as EOF. The native REPL independently
+evaluates each line. These are inspection findings, not qualified
+streaming behavior or new bug reproductions.
+
+Keep three distinct operations: refill the same source, suspend/resume
+a provider, push/pop a different source (transclusion). Transport chunk
+boundaries must be lexically invisible, including split identifiers,
+comments, quoted strings, newlines and UTF-8 byte sequences (decode
+before exposing text or preserve decoder state). Source boundaries
+initially occur between tokens, not inside them. Keep source identity,
+cursor/offset, line/column, lookahead and buffered remainder together.
+Keep parsing and construction state across refills and nested sources.
+A forward-only source need not support seek or replay.
+
+Candidate minimal synchronous provider: next nonempty text chunk,
+explicit EOF, or error; later asynchronous readiness/suspension must
+not be mistaken for EOF. Empty data is not inherently EOF. Preserve
+the ordinary direct buffer cursor and invoke providers only for refill
+or lookahead across a boundary, not per character. No new runtime hot
+path checks. A finite string is a trivial provider; file/pipe adapters
+and a synthetic chunk producer can exercise the same interface.
+Use existing L9 generator rendezvous as a later adapter, not as a
+mandatory dependency of minimal-core tokenization. A synchronous
+compile may pull a producer; a genuinely asynchronous compiler needs
+resumable owned source/parser/construction state and well-defined
+scheduler/lifetime boundaries. Do not introduce a Task per stream
+or implement distributed/migratable compilation prematurely.
+
+Next experiment: qualify one finite text source and one deterministic
+chunked provider using identical token streams, positions and compiled
+effects, including all split positions of small fixtures, 4-character
+lookahead, empty chunks, true EOF, errors, long lines and raw input.
+Then stack finite sources, check nested EOF and restore parent buffers;
+then file and pipe adapters, and interactive multiline REPL if useful.
+Use bounded buffering (retain necessary lexical/lookahead context)
+and measure against contiguous-text baseline before generalization.
+No implementation, new flag, deployment or adopted provider API yet.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
