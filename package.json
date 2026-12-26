@@ -90,6 +90,6 @@
   "homepage": "https://github.com/virteal/Inox#readme",
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
