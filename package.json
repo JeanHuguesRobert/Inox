@@ -38,6 +38,7 @@
     "test:target-generation": "node scripts/test-target-generation.js",
     "test:native-malloc-boundary": "node scripts/test-native-malloc-boundary.js",
     "test:native-arena-checks": "node scripts/test-native-arena-checks.js",
+    "test:feature-introspection": "node scripts/test-feature-introspection.js",
     "test:native-experimental-features": "node scripts/test-native-experimental-features.js",
     "test:l9-tasks": "node scripts/test-l9-task-structure.js",
     "test:l9-lifecycle-basics": "node scripts/test-l9-lifecycle-basics.js",

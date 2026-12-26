@@ -160,6 +160,51 @@ a synchronous experiment, not yet support for suspended cactus branches
 or segmented data stacks. The default remains 0.
 
 
+### Feature introspection and conditional Inox compilation
+
+The native CLI `--features` and Inox share one explicit catalogue of
+the supported experimental build flags. The flag values are read-only
+properties of the compiled engine. No extra experimental switch is
+needed for this common infrastructure.
+
+- `feature.flags ( -- stack )`: a fresh snapshot of named boolean Cells.
+- `feature.state ( name -- boolean|void )`: false means known but off,
+  void means unknown.
+- `feature? ( name -- boolean )`: true only if known and enabled.
+  Names may be tags or text. The TypeScript reference recognizes the
+  native experiment names with both values off.
+
+For example, to select an implementation when compiling a verb:
+
+```forth
+to work
+  {| /experimental.cactus-stacks feature? |}
+  compile-if
+    2000 { calculate } control-stack.with
+  compile-else
+    calculate
+  compile-end
+.
+```
+
+Here `calculate` is an existing verb. The condition is evaluated
+immediately, and only the selected source is compiled. The three
+immediate words `compile-if`, `compile-else` (optional) and `compile-end`
+also work at source top level, where a condition can select entire
+definitions. Conditions can nest and are independent of definition
+boundaries. Skipped source must remain tokenizable; literal strings
+and comments do not count as conditional delimiters. Use the actual
+delimiter words, not aliases or computed invocations, in skipped
+source. An unmatched delimiter or unterminated conditional is a
+compilation error. There is no runtime branch introduced by these
+directives.
+
+When adding a C++ feature flag, register its public name and effective
+value in the shared catalogue in `lib/inox.ts`; the C++ preprocessor
+does not enumerate arbitrary macros. Test the reference source
+selection with `npm run test:feature-introspection` and the eight
+native combinations with `npm run test:native-experimental-features`.
+
 ### Local work and experiment retirement (Principal clarification)
 
 Integration and publication are choices, not obligations for every

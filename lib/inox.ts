@@ -19181,6 +19181,58 @@ function primitive_import_dialect(){
 primitive( "import-dialect", primitive_import_dialect );
 
 
+// Single catalogue shared by the Inox compiler and the native CLI.
+// The reference TypeScript materialization knows the names but does not
+// enable native experiments. The compiled values are not mutable.
+const compiled_feature_count = 2;
+
+function compiled_feature_name( index : Index ) : TxtC {
+  if( index == 0 )return "experimental.path-continuations";
+  if( index == 1 )return "experimental.cactus-stacks";
+  return "";
+}
+
+function compiled_feature_enabled( index : Index ) : boolean {
+  /*c{
+  if( index == 0 )return INOX_EXPERIMENTAL_PATH_CONTINUATIONS != 0;
+  if( index == 1 )return INOX_EXPERIMENTAL_CACTUS_STACKS != 0;
+  }*/
+  return false;
+}
+
+// feature.state (name -- boolean|void): distinguish off from unknown.
+function primitive_feature_state(){
+  /**/ const name = pop_as_text();
+  //c/ const Text name = pop_as_text();
+  for( let ii = 0 ; ii < compiled_feature_count ; ii++ ){
+    if( teq( name, compiled_feature_name( ii ) ) ){
+      push_boolean( compiled_feature_enabled( ii ) );
+      return;
+    }
+  }
+  push();
+}
+primitive( "feature.state", primitive_feature_state );
+
+// feature? (name -- boolean): portable feature detection, unknown is false.
+function primitive_feature_enabled(){
+  primitive_feature_state();
+  if( type_of( TOS ) == type_void )set_boolean_cell( TOS, 0 );
+}
+primitive( "feature?", primitive_feature_enabled );
+
+// feature.flags (-- stack): fresh snapshot, each Cell is a named boolean.
+function primitive_feature_flags(){
+  const result = stack_allocate( compiled_feature_count );
+  for( let ii = 0 ; ii < compiled_feature_count ; ii++ ){
+    push_boolean( compiled_feature_enabled( ii ) );
+    set_name( TOS, tag( compiled_feature_name( ii ) ) );
+    stack_push( result, pop() );
+  }
+  push_reference( result );
+}
+primitive( "feature.flags", primitive_feature_flags );
+
 /* ----------------------------------------------------------------------------
  *  verb and block compilation related.
  */
@@ -24314,6 +24366,82 @@ function source_location( l : Index, c : Index ) : Text {
 }
 
 
+// Source conditionals are independent of syntactic block/definition
+// boundaries. Their state lives only during the current evaluator call.
+let compile_conditions = 0;
+
+// Return 1 at the matching else, 0 at the matching end. Skipped nested
+// directives are counted but never executed; strings/comments are not words.
+function skip_compile_branch( allow_else : boolean ) : Index {
+  let depth = 0;
+  while( true ){
+    next_token();
+    if( tok_type( token_type_eof ) || tok_type( token_type_error ) ){
+      FATAL( "unterminated compile-if" );
+      return 0;
+    }
+    if( tok_word( "compile-if" ) ){
+      depth++;
+    }else if( tok_word( "compile-end" ) ){
+      if( depth == 0 ){
+        toker_post_comma = false;
+        return 0;
+      }
+      depth--;
+    }else if( tok_word( "compile-else" ) && depth == 0 ){
+      if( ! allow_else ){
+        FATAL( "duplicate compile-else" );
+        return 0;
+      }
+      toker_post_comma = false;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+function push_compile_condition( state : Index ){
+  if( compile_conditions == 0 )compile_conditions = stack_preallocate( 8 );
+  push_integer( state );
+  stack_push( compile_conditions, pop() );
+}
+
+function primitive_compile_if(){
+  if( parse_stack == 0 || TOS <= ACTOR_data_stack || type_of( TOS ) != type_boolean ){
+    FATAL( "compile-if: expected source context and boolean" );
+    return;
+  }
+  if( pop_boolean() ){
+    push_compile_condition( 0 );
+  }else if( skip_compile_branch( true ) ){
+    push_compile_condition( 1 );
+  }
+}
+immediate_primitive( "compile-if", primitive_compile_if );
+
+function primitive_compile_else(){
+  if( compile_conditions == 0 || stack_length( compile_conditions ) == 0 ){
+    FATAL( "compile-else without compile-if" );
+    return;
+  }
+  if( value_of( stack_peek( compile_conditions ) ) != 0 ){
+    FATAL( "duplicate compile-else" );
+    return;
+  }
+  clear( stack_pop( compile_conditions ) );
+  skip_compile_branch( false );
+}
+immediate_primitive( "compile-else", primitive_compile_else );
+
+function primitive_compile_end(){
+  if( compile_conditions == 0 || stack_length( compile_conditions ) == 0 ){
+    FATAL( "compile-end without compile-if" );
+    return;
+  }
+  clear( stack_pop( compile_conditions ) );
+}
+immediate_primitive( "compile-end", primitive_compile_end );
+
 function primitive_eval(){
 
   // The source code to evaluate is at the top of the stack, get it
@@ -25069,6 +25197,15 @@ function primitive_eval(){
   }
 
   de&&mand( done );
+
+  if( compile_conditions != 0 ){
+    if( stack_length( compile_conditions ) != 0 ){
+      FATAL( "unterminated compile-if" );
+      return;
+    }
+    stack_free( compile_conditions );
+    compile_conditions = 0;
+  }
 
   // Empty the parse stack
   de&&mand_eq( stack_length( parse_stack ), parse_state_length );
@@ -26524,8 +26661,9 @@ int main( int argc, char* argv[] ){
       #else
         puts("mode=normal");
       #endif
-      printf("experimental.path-continuations=%d\n", INOX_EXPERIMENTAL_PATH_CONTINUATIONS);
-      printf("experimental.cactus-stacks=%d\n", INOX_EXPERIMENTAL_CACTUS_STACKS);
+      for( Index i = 0; i < compiled_feature_count; ++i ){
+        printf("%s=%d\n", compiled_feature_name(i), int(compiled_feature_enabled(i)));
+      }
       return 0;
     }
     if( strcmp(argv[1],"--help")==0 || strcmp(argv[1],"-h")==0 ){

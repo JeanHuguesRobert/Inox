@@ -729,6 +729,43 @@ branch fixup and one enclosing-context hook. Do not introduce mandatory
 metadata, syntax, a new runtime branch or additional experimental flags
 by this study.
 
+#### Shared feature discovery and source conditionals (2026-12-26)
+
+Before implementing the first programmable construction-context
+experiment, the Principal requires discovery of the available
+experimental build flags and their effective state from Inox itself,
+so that conditional compilation extends beyond C++. Do not proliferate
+flags for each related subexperiment. The construction-context work
+will reuse `INOX_EXPERIMENTAL_CACTUS_STACKS`.
+
+Implemented in the shared TypeScript/C++ compiler source: a single
+catalogue used by native `--features` and the Inox verbs `feature.flags`,
+`feature.state` and `feature?`. The reference TypeScript engine knows
+both native flags but reports them off. Unknown is distinguishable
+from known-disabled; snapshots do not change the compiled states.
+Immediate `compile-if`, `compile-else` and `compile-end` select source
+rather than execute a runtime branch. The condition can be any boolean
+computed at compilation time. Nested conditionals work inside blocks
+and across entire top-level definitions. Skipped tokens are not
+compiled or executed; they must remain tokenizable and use literal
+conditional delimiters. No additional feature flag or run-loop check.
+
+Qualification: 19 focused cases in TypeScript and in each of the eight
+native Normal/Fast and feature-flag combinations, including unknown
+flags, snapshot independence, skipped absent primitives, nested
+selection, whole definitions, malformed delimiters and evaluation
+exactly once at compilation. Existing cactus and path cases and target
+generation also pass. See README for the interface.
+
+The Principal also clarifies that the installed Inox code base is
+currently very small and locatable: do not preserve historical
+semantics merely for compatibility. Migrate existing code where
+needed, with actual qualification and explicit disclosure; the
+validated default and feature lifecycle remain the experimental
+integration discipline, not a permanent constraint on language
+evolution. The next step is still `inline` and `recurse` under the
+existing cactus flag; neither has yet been changed.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
