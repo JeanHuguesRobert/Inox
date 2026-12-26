@@ -24,11 +24,42 @@ try{
   fs.mkdirSync(path.join(tmp,'builds'));
   run(process.execPath,[path.join(root,'builds/inox.js'),'--build-targets']);
   const source=path.join(tmp,'builds/inox.cpp');
+  // Test-only hook: physical ownership and restoration, not a production primitive.
+  const ownershipMarker='static int native_cli_run( const char* source, const char* filename, bool expression ){';
+  const original=fs.readFileSync(source,'utf8');
+  assert.equal(original.split(ownershipMarker).length,2);
+  const ownershipProbe=String.raw`
+#if INOX_EXPERIMENTAL_CACTUS_STACKS
+  if(strcmp(source,"cactus-ownership-probe")==0){
+    const Cell old_base=ACTOR_control_stack, old_limit=ACTOR_control_stack_limit, old_csp=CSP, old_tos=TOS;
+    const Primitive old_local=get_primitive(tag("local"));
+    const Cell old_ip=IP;
+    IP=0;
+    push_integer(2000); push_integer(definition_of(tag_return));
+    primitive_cactus_with();
+    const Cell child=ACTOR_control_stack;
+    if(child==old_base || !cactus_segment || area_ref_count(child)!=1 ||
+       get_primitive(tag("local"))==old_local)return 7;
+    run();
+    if(cactus_segment || ACTOR_control_stack!=old_base || ACTOR_control_stack_limit!=old_limit ||
+       CSP!=old_csp || TOS!=old_tos || IP!=0 || area_is_busy(child) ||
+       get_primitive(tag("local"))!=old_local)return 8;
+    IP=old_ip;
+    puts("PASS physical segment reclaimed and primitive table restored");
+    return 0;
+  }
+#endif
+`;
+  fs.writeFileSync(source,original.replace(ownershipMarker,ownershipMarker+ownershipProbe));
   // Explicit 0 and absence of the switch select identical compiled source.
   const pre=(...args)=>run(compiler,['-std=c++17','-E','-P',...args,source]);
   const stable=pre();
   assert.equal(stable,pre('-DINOX_EXPERIMENTAL_PATH_CONTINUATIONS=0'));
   assert.doesNotMatch(stable,/\bprimitive_path_(step|method)\b|\bnative_register_experimental_path_primitives\b/);
+  assert.equal(stable,pre('-DINOX_EXPERIMENTAL_CACTUS_STACKS=0'));
+  assert.doesNotMatch(stable,/\bCactusSegment\b|\bprimitive_cactus_with\b/);
+  const cactus=pre('-DINOX_EXPERIMENTAL_CACTUS_STACKS=1');
+  assert.match(cactus,/\bprimitive_cactus_with\b/);
   const experimental=pre('-DINOX_EXPERIMENTAL_PATH_CONTINUATIONS=1');
   assert.match(experimental,/\bprimitive_path_step\b/);
   assert.match(experimental,/\bnative_register_experimental_path_primitives\b/);
@@ -37,11 +68,11 @@ try{
   assert.match(bad.stderr,/INOX_EXPERIMENTAL_PATH_CONTINUATIONS must be 0 or 1/);
   for(const mode of ['normal','fast']){
     if(selected!=='all'&&mode!==selected)continue;
-    for(const enabled of [0,1]){
-      const exe=path.join(tmp,mode+'-'+enabled);
-      const flags=['-std=c++17','-O2',...(mode==='fast'?['-DINOX_FAST']:[]),...(enabled?['-DINOX_EXPERIMENTAL_PATH_CONTINUATIONS=1']:[])];
+    for(const enabled of [0,1])for(const segmented of [0,1]){
+      const exe=path.join(tmp,mode+'-'+enabled+'-'+segmented);
+      const flags=['-std=c++17','-O2',...(mode==='fast'?['-DINOX_FAST']:[]),...(enabled?['-DINOX_EXPERIMENTAL_PATH_CONTINUATIONS=1']:[]),...(segmented?['-DINOX_EXPERIMENTAL_CACTUS_STACKS=1']:[])];
       run(compiler,[...flags,source,'-o',exe]);
-      assert.equal(run(exe,['--features']),`mode=${mode}\nexperimental.path-continuations=${enabled}\n`);
+      assert.equal(run(exe,['--features']),`mode=${mode}\nexperimental.path-continuations=${enabled}\nexperimental.cactus-stacks=${segmented}\n`);
       const l9={...env,INOX_WITH_L9:'1'};
       const call=code=>run(exe,['-e',code],{env:l9});
       assert.equal(call('to p if: /path.step verb.exist? then: { "1" out } else: { "0" out }; "|" out if: /path.method verb.exist? then: { "1" out } else: { "0" out }; . p'),enabled+'|'+enabled);
@@ -52,7 +83,16 @@ try{
         assert.match(result,/Path continuations: 4\/4/);
         process.stdout.write(result);
       }
-      console.log(mode+' '+(enabled?'experimental':'validated-default')+': PASS feature identity, registry isolation, common path and loop');
+      assert.equal(call('to p if: /control-stack.with verb.exist? then: { "1" out } else: { "0" out }; . p'),String(segmented));
+      if(segmented){
+        const result=run(process.execPath,[path.join(root,'scripts/test-cactus-stacks.js'),exe],{cwd:root});
+        assert.match(result,/Cactus stacks: 21\/21/);
+        assert.equal(call('cactus-ownership-probe'),'PASS physical segment reclaimed and primitive table restored\n');
+        if(enabled)assert.equal(call('to p aa/class{ thing/superclass relay/it-method{ 2000 { @child.succ() } control-stack.with } } aa/make{ 41 :child } .relay out . p'),'42');
+        console.log('PASS physical segment reclaimed and primitive table restored');
+        process.stdout.write(result);
+      }
+      console.log(mode+' path='+enabled+' cactus='+segmented+': PASS feature identity, registry isolation, common path and loop');
     }
   }
   console.log('Feature flag preprocessing: PASS default=0, excluded code, explicit enable and rejected invalid value');

@@ -61,6 +61,12 @@ const INOX_SYMBOL_TABLE_LENGTH = 2048;
 #if INOX_EXPERIMENTAL_PATH_CONTINUATIONS != 0 && INOX_EXPERIMENTAL_PATH_CONTINUATIONS != 1
   #error INOX_EXPERIMENTAL_PATH_CONTINUATIONS must be 0 or 1
 #endif
+#ifndef INOX_EXPERIMENTAL_CACTUS_STACKS
+  #define INOX_EXPERIMENTAL_CACTUS_STACKS 0
+#endif
+#if INOX_EXPERIMENTAL_CACTUS_STACKS != 0 && INOX_EXPERIMENTAL_CACTUS_STACKS != 1
+  #error INOX_EXPERIMENTAL_CACTUS_STACKS must be 0 or 1
+#endif
 }*/
 
 
@@ -8881,6 +8887,21 @@ function set_list_cell( c : Cell, obj? : Object ){
 /**/ let  ACTOR_control_stack_limit : Cell = 0;
 //c/ static Cell ACTOR_control_stack_limit = 0;
 
+/*c{
+#if INOX_EXPERIMENTAL_CACTUS_STACKS
+// A synchronous scoped segment; the actor slot continues to own the root.
+struct CactusSegment {
+  CactusSegment* parent;
+  Cell base, parent_base, parent_limit, parent_top, resume_ip;
+};
+static CactusSegment* cactus_segment = nullptr;
+static Cell cactus_lookup(Cell top, Tag name, Index nth);
+static boolean cactus_contains(Cell target);
+static void cactus_rebase_data_guards(Cell delta);
+static void cactus_abandon();
+#endif
+}*/
+
 // Names for classes and attributes
 const tag_actor          = tag( "actor" );
 const tag_data_stack     = tag( "data-stack" );
@@ -9836,6 +9857,14 @@ primitive( "current-l9-task!", primitive_set_current_l9_task );
  */
 
 function primitive_switch_actor(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( cactus_segment ){
+      FATAL("cactus: switch-actor not supported in a scoped control segment");
+      return;
+    }
+  #endif
+  }*/
   // 2026-11-24: GPT-6 coding agent under Jean Hugues Noel Robert.
   // A switch is not just a restore. Pop the target actor FIRST so the
   // outgoing data-stack cursor excludes that call argument, then persist
@@ -9863,6 +9892,14 @@ primitive( "switch-actor", primitive_switch_actor );
 // context. Preserve owned reason Cells while transferring both VM pins.
 // Stack arguments, bottom to top: reason, actor.
 function primitive_switch_actor_raise(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( cactus_segment ){
+      FATAL("cactus: switch-actor-raise not supported in a scoped control segment");
+      return;
+    }
+  #endif
+  }*/
   const next_actor = pop_reference();
   const reason_cell = pop();
   const previous_actor = ACTOR;
@@ -9883,6 +9920,14 @@ primitive( "switch-actor-raise", primitive_switch_actor_raise );
 // back to its host when no ready actor remains; do not terminate the host
 // process (which can be the long-lived Inox sidecar).
 function primitive_halt_actor(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( cactus_segment ){
+      FATAL("cactus: halt-actor not supported in a scoped control segment");
+      return;
+    }
+  #endif
+  }*/
   // #42: stopping the run loop would strand the borrowed stack and its
   // return continuation. The existing contract forbids suspension here.
   if( ACTOR_data_stack != reference_of( ACTOR + ONE ) ){
@@ -10548,6 +10593,14 @@ primitive( "control-depth", primitive_control_depth );
 const tag_clear_control = tag( "clear-control" );
 
 function primitive_clear_control(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( cactus_segment ){
+      FATAL("cactus: clear-control not supported in a scoped control segment");
+      return;
+    }
+  #endif
+  }*/
   // Clearing arbitrary control cells cannot preserve a borrowed context.
   // Refuse before discarding its owning pin or scheduled restoration.
   if( ACTOR_data_stack != reference_of( ACTOR + ONE ) ){
@@ -12767,6 +12820,11 @@ primitive( "loop", primitive_loop );
 
 
 function lookup_sentinel( csp : Cell, tag : Tag ) : Cell {
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( cactus_segment )return cactus_lookup(csp - ONE, tag, 0);
+  #endif
+  }*/
   let next_csp = csp - ONE;
   // Drop anything until sentinel
   while( next_csp > ACTOR_control_stack ){
@@ -12796,11 +12854,30 @@ const tag_jump_pending = tag( "nonlocal-pending-jump" );
 const tag_jump_resume = tag( "nonlocal-resume-jump" );
 
 function jump_to_control_sentinel( target : Cell ){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    const boolean across_segment = cactus_segment
+      && (target <= ACTOR_control_stack || target > CSP);
+    if( across_segment && !cactus_contains(target) ){
+      FATAL("cactus: invalid nonlocal jump target");
+      return;
+    }
+    const Cell bottom = across_segment ? ACTOR_control_stack : target;
+    if( check_de && !across_segment && ( target <= ACTOR_control_stack || target > CSP ) ){
+  #else
+  }*/
   if( check_de && ( target <= ACTOR_control_stack || target > CSP ) ){
+  //c/ #endif
     FATAL( "invalid nonlocal jump target" );
     return;
   }
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    for( Cell frame = CSP; frame > bottom; frame -= ONE ){
+  #else
+  }*/
   for( let frame = CSP; frame > target; frame -= ONE ){
+  //c/ #endif
     if( name_of( frame ) != tag_on_return || type_of( frame ) != type_verb ){
       continue;
     }
@@ -12812,6 +12889,14 @@ function jump_to_control_sentinel( target : Cell ){
     IP = cleanup_ip;
     return;
   }
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( across_segment ){
+      FATAL("cactus: missing segment return boundary");
+      return;
+    }
+  #endif
+  }*/
   IP = value_of( target );
   while( CSP >= target )drop_control();
 }
@@ -16555,6 +16640,14 @@ const tag_stack_owner = tag( "stack-owner" );
 const tag_stack_leave = tag( "stack.leave" );
 
 function primitive_stack_enter(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( cactus_segment ){
+      FATAL("cactus: stack-enter not supported in a scoped control segment");
+      return;
+    }
+  #endif
+  }*/
   if( TOS <= ACTOR_data_stack || ! is_a_reference( TOS ) ){
     FATAL( "stack.enter: expected collection" );
     return;
@@ -16734,6 +16827,13 @@ function reserve_actor_stack( control : boolean, spare : Length ) : boolean {
     return false;
   }
   if( capacity - used > spare )return true;
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( control && cactus_segment ){
+      return FATAL("cactus: scoped reservation exhausted; reserve a nested segment");
+    }
+  #endif
+  }*/
   if( reference_of( slot ) != base || area_is_shared( base ) ){
     FATAL( "reserve-stack: borrowed or shared physical stack" );
     return false;
@@ -16770,6 +16870,11 @@ function reserve_actor_stack( control : boolean, spare : Length ) : boolean {
       set_value( frame, value_of( frame ) + delta );
     }
   }
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( !control && cactus_segment )cactus_rebase_data_guards(delta);
+  #endif
+  }*/
   // Publish the replacement in the actor before freeing its old allocation.
   set_value( slot, replacement );
   if( control ){
@@ -19615,6 +19720,11 @@ primitive( "guard-resume-raise", primitive_guard_resume_raise );
 // owner/length protocol before discarding their pins. A reason Cell must
 // live outside all borrowed backing areas until the actor is restored.
 function abandon_failed_context(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( cactus_segment )cactus_abandon();
+  #endif
+  }*/
   let reason = pop();
   let pinned = 0;
   if( ACTOR_data_stack != reference_of( ACTOR + ONE ) ){
@@ -26015,6 +26125,10 @@ function bootstrap(){
 
 /*c{
 
+#if INOX_EXPERIMENTAL_CACTUS_STACKS
+#include "../lib/native-cactus.hpp"
+#endif
+
 static void init_globals(){
 
   // In C++ calls to register primitives using primitive() cannot be done
@@ -26024,6 +26138,9 @@ static void init_globals(){
   // collected and then inserted here in the generated C++ source file.
   ALL_PRIMITIVE_DECLARATIONS
 
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    native_register_cactus_primitives();
+  #endif
   #if INOX_EXPERIMENTAL_PATH_CONTINUATIONS
     native_register_experimental_path_primitives();
   #endif
@@ -26408,6 +26525,7 @@ int main( int argc, char* argv[] ){
         puts("mode=normal");
       #endif
       printf("experimental.path-continuations=%d\n", INOX_EXPERIMENTAL_PATH_CONTINUATIONS);
+      printf("experimental.cactus-stacks=%d\n", INOX_EXPERIMENTAL_CACTUS_STACKS);
       return 0;
     }
     if( strcmp(argv[1],"--help")==0 || strcmp(argv[1],"-h")==0 ){

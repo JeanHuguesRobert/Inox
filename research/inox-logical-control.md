@@ -420,6 +420,63 @@ must remain valid within a segment. Allocation/reuse policy and exact
 verb syntax are open design questions. Measure the boundary cost and
 unaffected execution before choosing a runtime representation.
 
+#### First native scoped capacity experiment (2026-12-26)
+
+Owner [Inox #42](https://github.com/JeanHuguesRobert/Inox/issues/42).
+C++ only, independent opt-in `INOX_EXPERIMENTAL_CACTUS_STACKS=1`.
+The first primitive is `control-stack.with (spare block -- ...)`.
+This is an experimental interface, not a change to the nominal
+`reserve-control-stack` contract. If sufficient capacity exists, run the
+block in the current segment; otherwise allocate a segment with the
+requested spare plus sixteen Cells (minimum 256). The temporary
+prototype bounds the request at 1,048,576 Cells.
+
+The root remains owned by the actor slot. A host-side descriptor links
+the segment to its parent, with saved base, limit, CSP and return IP.
+The active registers directly address the current contiguous segment.
+The on-return trampoline releases the new segment and restores the
+parent. Nested extensions, reference ownership, dynamic lookup of
+inherited and shadowing locals, return, break, long-jump, raise and
+LIFO finalizers are tested. Data-stack relocation also rebases guard
+addresses in the parent segments. Ordinary push/pop/call/return/run
+and the ordinary local lookup implementations are unchanged.
+
+Initially, a per-local-lookup test for an active segment regressed
+ordinary local-loop throughput. The revised experiment selects the
+six specialized local/it lookup primitives in the existing primitive
+dispatch table on entry to the first extension, and restores the
+ordinary entries on leaving the last one. No new dispatch indirection.
+Each segmented lookup traverses contiguous physical segments, crossing
+a link only at a boundary. This is specific to lookup, not a general
+replacement for stack address arithmetic.
+
+**Scope and next step:** the first prototype is synchronous within
+one actor/L9Task. It refuses actor switching, halting, clearing the
+control stack or borrowing the data stack while a real temporary
+segment is active. It also refuses unscoped control-stack relocation
+if a temporary segment runs out of reserved space; use a nested
+explicit scope. Ordinary reservation remains unchanged outside the
+scope. Raw stack arithmetic and `control-depth` describe the active
+physical segment, not a flattened virtual stack. Suspension, actor
+ownership of segment chains, coroutine switching, segmented data
+stacks, and general automatic control-stack growth remain open.
+The prototype's global active descriptor is not a proposed permanent
+scheduler representation. No new hot-path overflow check is added.
+
+The eight native flag/mode configurations pass the targeted matrix,
+including 21 cactus cases per opted-in configuration and direct
+allocation-release/dispatch-table restoration probes. Both flags
+together also exercise a method path inside a segment. Target
+generation and the existing TypeScript relocation suite pass.
+Matched Fast measurements and reproducible commands are in
+[the experiment evidence](../experiments/cactus-stacks-20261226/README.md).
+Default Normal and Fast preprocessed sources match the previous
+revision except for the additional `--features` output line,
+whitespace and generated assertion source locations in Normal.
+Keep the flag off by default; further qualification,
+especially suspension and interaction with the borrowed data-stack
+protocol, is required before any adoption.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
@@ -465,8 +522,7 @@ run-time test. The existing Normal/Fast distinction remains orthogonal.
 The continuation-driven path prototype is the first actual feature to
 exercise this policy. Its flag is off by default. See the
 [implementation and build contract](../README.md#super-agile-experimental-native-features-26-december-2026).
-Use this mechanism for the subsequent Cactus Stack experiment; do not
-infer that the stack design is already implemented or qualified.
+Use this mechanism for the Cactus Stack experiment. The first scoped native increment is described above; the full stack design remains unqualified.
 
 ### Related work: Cilk and libfork (2026-12-26)
 

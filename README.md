@@ -145,15 +145,19 @@ npm run test:native-experimental-features
 
 Add `-DINOX_FAST` independently to either compilation. The CLI
 `--features` reports the actual compiled mode and flag values, without
-executing user code. The regression test builds all four combinations,
+executing user code. The regression test builds all eight combinations of Normal/Fast and the two independent experimental flags,
 checks absence of experimental definitions in the default build, and
 exercises the opted-in behavior. Integration is not qualification or
 activation: retain the default at 0 until the feature is separately
 qualified and accepted. Once adopted, remove obsolete alternatives when
 they no longer serve an experimental or compatibility purpose.
 
-The planned Cactus Stack work will use the same isolation mechanism; the
-stack architecture itself is not implemented by this first experiment.
+The second flag, `INOX_EXPERIMENTAL_CACTUS_STACKS=1`, enables the
+first [scoped control-stack extension](research/inox-logical-control.md#first-native-scoped-capacity-experiment-2026-12-26).
+For example, `6000 { 500 descend } control-stack.with` temporarily reserves
+control-stack capacity without relocating the parent's Cells. This is
+a synchronous experiment, not yet support for suspended cactus branches
+or segmented data stacks. The default remains 0.
 
 
 ### Local work and experiment retirement (Principal clarification)

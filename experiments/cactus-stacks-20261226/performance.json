@@ -1,0 +1,196 @@
+{
+  "baseline_commit": "b89806d2794a6d0b76a844649fa5e7db17004260",
+  "environment": "Fracta2 ARM64, GCC 13.3 -std=c++17 -O3 -DINOX_FAST, CPU 1, full L9",
+  "measurement": "VM now() millisecond clock inside evaluated code, six randomized matched observations per case; useful result checked. Repeated allocation workload permits allocator reuse.",
+  "source_sha256": {
+    "lib/inox.ts": "e87e346196dacd2d509c50acfbaa87ff0746e72b38f8fc7a099e86dffcb90364",
+    "lib/native-cactus.hpp": "0e1df6ef840d7b1bb3cdefd01ae38a0ad019da9b2f1deb5f2712d960f2fc23d1"
+  },
+  "executable_sha256": {
+    "default-fast": "aedc928916bab66346fd87f5081bb8ca9d883b711cf51bcbe0e33af332f22bb2",
+    "fast": "ea195313c17f775356a06b705a2e96bf565b0b695863cfd66b805f1f04580db6"
+  },
+  "initial_branch_per_lookup_experiment": {
+    "arithmetic-default": {
+      "iterations": 2000000,
+      "samples_ms": [
+        72,
+        73,
+        73,
+        73,
+        72,
+        72
+      ],
+      "median_ns_iteration": 36.25
+    },
+    "arithmetic-opt-in": {
+      "iterations": 2000000,
+      "samples_ms": [
+        74,
+        72,
+        110,
+        72,
+        72,
+        72
+      ],
+      "median_ns_iteration": 36.0
+    },
+    "local-default": {
+      "iterations": 2000000,
+      "samples_ms": [
+        136,
+        135,
+        135,
+        136,
+        135,
+        137
+      ],
+      "median_ns_iteration": 67.75
+    },
+    "local-opt-in": {
+      "iterations": 2000000,
+      "samples_ms": [
+        162,
+        171,
+        162,
+        161,
+        165,
+        161
+      ],
+      "median_ns_iteration": 81.0
+    },
+    "local-inherited": {
+      "iterations": 2000000,
+      "samples_ms": [
+        180,
+        182,
+        179,
+        182,
+        179,
+        178
+      ],
+      "median_ns_iteration": 89.75
+    },
+    "scope-no-allocation": {
+      "iterations": 30000,
+      "samples_ms": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "median_ns_iteration": 66.66666666666667
+    },
+    "scope-allocation": {
+      "iterations": 30000,
+      "samples_ms": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "median_ns_iteration": 100.0
+    }
+  },
+  "final_boundary_selected_lookup": {
+    "arithmetic-default": {
+      "iterations": 2000000,
+      "samples_ms": [
+        73,
+        72,
+        73,
+        102,
+        72,
+        81
+      ],
+      "median_ns_iteration": 36.5
+    },
+    "arithmetic-opt-in": {
+      "iterations": 2000000,
+      "samples_ms": [
+        71,
+        74,
+        71,
+        72,
+        71,
+        71
+      ],
+      "median_ns_iteration": 35.5
+    },
+    "local-default": {
+      "iterations": 2000000,
+      "samples_ms": [
+        136,
+        136,
+        135,
+        138,
+        135,
+        137
+      ],
+      "median_ns_iteration": 68.0
+    },
+    "local-opt-in": {
+      "iterations": 2000000,
+      "samples_ms": [
+        135,
+        135,
+        135,
+        136,
+        135,
+        135
+      ],
+      "median_ns_iteration": 67.5
+    },
+    "local-inherited": {
+      "iterations": 2000000,
+      "samples_ms": [
+        180,
+        180,
+        180,
+        179,
+        179,
+        179
+      ],
+      "median_ns_iteration": 89.75
+    },
+    "scope-no-allocation": {
+      "iterations": 1000000,
+      "samples_ms": [
+        60,
+        60,
+        60,
+        59,
+        60,
+        60
+      ],
+      "median_ns_iteration": 60.0
+    },
+    "scope-allocation": {
+      "iterations": 1000000,
+      "samples_ms": [
+        112,
+        111,
+        111,
+        112,
+        110,
+        111
+      ],
+      "median_ns_iteration": 111.0
+    }
+  },
+  "qualification": {
+    "configurations": 8,
+    "cactus_language_cases": 84,
+    "cactus_physical_ownership_probes": 4,
+    "path_continuation_cases": 16,
+    "both_flags_path_inside_segment": 2,
+    "typescript_relocation": 9,
+    "target_generation": "pass",
+    "default_preprocessed_normal_and_fast": "identical after removing new --features line, whitespace and generated assertion file/line locations"
+  },
+  "limitations": "Synchronous scope only, no actor suspension, no borrowed data stack, no general automated control growth; not full-runtime conformance or performance qualification. No production activation."
+}
