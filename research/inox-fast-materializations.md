@@ -3,7 +3,7 @@ title: "Inox Fast — materializations and experimental performance"
 author: GPT-6.2 under Jean Hugues Noël Robert's direction
 affiliation: unknown
 date: 2026-12-24
-last_modified_at: 2026-12-24
+last_modified_at: 2026-12-26
 license: unknown
 language: en
 status: working-paper
@@ -99,7 +99,7 @@ In the call-heavy workload the direct control stack reduced retained Cells from 
 
 Here useful body dispatches exclude the two wrapper dispatches, so work is comparable. In the short invocation campaign (65,536 invocations per sample), direct invocation retained zero extra Cells versus 131,072 with the wrappers. Manual frame pooling was slower than fresh small object allocation in these workloads. The reusable trampoline also regressed on non-call workloads. The implementation mechanism underlying V8's advantage is not isolated.
 
-The direct candidate passed the same 52 targeted tests, including graph capture, continuations and event waits. Canonical-to-candidate and candidate-to-canonical continuation transfers passed at 19 instruction boundaries per direction for a nested call with a shared box mutation, preserving result 108 and relocating code. These results do not cover the full suite or arbitrary suspended host calls. The experimental host invocation lost two counted steps; the integrated version resolves this by preserving both historical boundary charges without the wrapper Cells. See [candidate patch and samples](../experiments/fast-20261224/README.md).
+The direct candidate passed the same 52 targeted tests, including graph capture, continuations and event waits. Canonical-to-candidate and candidate-to-canonical continuation transfers passed at 19 instruction boundaries per direction for a nested call with a shared box mutation, preserving result 108 and relocating code. These results do not cover the full suite or arbitrary suspended host calls. The experimental host invocation lost two counted steps; the integrated version resolves this by preserving both historical boundary charges without the wrapper Cells. See [candidate patch and samples](https://github.com/JeanHuguesRobert/Inox/blob/54101c91a89a117c5aeb4674537807b4f8dc4f8d/experiments/fast-20261224/README.md).
 
 ### Integrated JavascriptInox — 24 December
 
@@ -117,7 +117,7 @@ Final matched CPU medians, Fracta2/ARM64 CPU 1, Node 26.13.1, ten samples per ve
 | Swap | 3.10 | 64.53 | 20.84x |
 | Dup/drop | 29.12 | 31.98 | 1.10x |
 
-Arithmetic and duplication sample ranges overlap; no confirmed regression, nor established speedup on those two workloads. All five integrated workloads retained zero additional global Cells, versus 524,480 / 1,310,912 / 786,624 / 2,097,344 / 524,480 respectively in the baseline. This is measured retention, not a claim of zero transient allocations or universally bounded memory. See [final qualification and measurements](../experiments/fast-20261224/integration/qualification.json) and [raw samples](../experiments/fast-20261224/integration/samples.jsonl).
+Arithmetic and duplication sample ranges overlap; no confirmed regression, nor established speedup on those two workloads. All five integrated workloads retained zero additional global Cells, versus 524,480 / 1,310,912 / 786,624 / 2,097,344 / 524,480 respectively in the baseline. This is measured retention, not a claim of zero transient allocations or universally bounded memory. See [final qualification and measurements](https://github.com/JeanHuguesRobert/Inox/blob/54101c91a89a117c5aeb4674537807b4f8dc4f8d/experiments/fast-20261224/integration/qualification.json) and [raw samples](https://github.com/JeanHuguesRobert/Inox/blob/54101c91a89a117c5aeb4674537807b4f8dc4f8d/experiments/fast-20261224/integration/samples.jsonl).
 
 ### Static Fast for JavaScript
 
@@ -159,7 +159,7 @@ Node 26.13.1 / V8 14.6 on Fracta2, Clang 17 `-O3`, GCC 13.3 `-O3`, 39,995,785 in
 
 The last column belongs to a separately paired campaign in which `br_table` again reached 303.78/599.30/310.22/303.64 MIPS. Assembly confirmed the corresponding Wasm instructions. Scalarization, inlining, parameter transfer and dispatch differ together; this is not isolated opcode latency. The central switch wins for this seven-operation kernel. Evaluate a realistic large primitive table and varied workloads before selecting the architecture of the full VM.
 
-Sources and per-sample measurements are in [the frozen campaign directory](../experiments/fast-20261224/README.md). C++ generation and a historical AssemblyScript generation path already exist in `lib/inox.ts`; target generation is tested, but a full Wasm build is not yet demonstrated. Start with C++/Emscripten, then compare the real `run()` and optimize the memory backend. Wasm's i32 addressing and i64 transfers are promising; the host ABI and dynamic function signatures need qualification.
+Sources and per-sample measurements are in [the frozen campaign directory](https://github.com/JeanHuguesRobert/Inox/blob/54101c91a89a117c5aeb4674537807b4f8dc4f8d/experiments/fast-20261224/README.md). C++ generation and a historical AssemblyScript generation path already exist in `lib/inox.ts`; target generation is tested, but a full Wasm build is not yet demonstrated. Start with C++/Emscripten, then compare the real `run()` and optimize the memory backend. Wasm's i32 addressing and i64 transfers are promising; the host ABI and dynamic function signatures need qualification.
 
 ## 4. The next exploration: from interpretation toward compilation
 
@@ -172,6 +172,41 @@ Related work as potential knowledge and cooperation sources:
 * [Self](https://bibliography.selflanguage.org/urs-thesis.html), [LuaJIT](https://luajit.org/luajit.html), [PyPy](https://doc.pypy.org/architecture.html), [V8 Maglev](https://v8.dev/blog/maglev): dynamic feedback, trace compilation and adaptive execution.
 * [BeamAsm](https://www.erlang.org/docs/26/apps/erts/beamasm.html): load-time native code generation for dynamic Erlang. BEAM integration remains deferred, as does ESP32/Micro work.
 
-## 5. Boundaries of this publication
+## 5. Dormancy and recovery — 26 December 2026
 
-This is design-in-the-open research evidence, not a new binary release or a claim that the prototypes are equivalent to the full reference engine. Priorities remain: scoped `stack.enter/leave` repair, remaining native and JavascriptInox coverage beyond the qualified shared subset, sustained measurements, historical ThinkPad comparison under comparable load, actual VM native cursor experiment, and absolute arena qualification. The optional JavascriptInox static-Fast profile and the full Wasm runtime remain unintegrated and must be independently qualified. The static typing rejection is a design direction, not a change to the physical representation of Cells or an obligation to infer types.
+Following the Principal's Super Agile clarification, the completed
+24 December campaign is removed from the current working tree, not
+from Git history. Its 25 tracked files are preserved at immutable
+commit [54101c9](https://github.com/JeanHuguesRobert/Inox/tree/54101c91a89a117c5aeb4674537807b4f8dc4f8d/experiments/fast-20261224).
+An extraction using Git archive was checked byte-for-byte against all
+25 files before removal. The measurements and conclusions in this
+report remain available; the links above now identify the historical
+evidence directly. This is a local-to-mainline lifecycle decision,
+not a new result or rejection of the research.
+
+| Work (existing owners #41/#42) | Disposition and condition for resumption |
+| --- | --- |
+| Native relative/constant/absolute arena variants | Parked; resume when addressing is an active performance priority and a real VM comparison plus allocator, address-range and image/host-pointer qualification can be undertaken. No new feature flag. |
+| JS static Fast, no-slice and unmetered variants | Parked; resume when measured local execution needs justify a specialization and its budget/slice contract is explicit. No flag added to the active JavascriptInox runner. |
+| Wasm kernel and dispatch variants | Parked; resume when the full Wasm materialization becomes an active work item. Retain kernel results as historical evidence, not an active runtime. |
+| Pre-integration direct-stack JS and native bounds-check variants | Historical prototypes superseded by canonical implementations (44e2720 and 5d73b84). No second implementation to maintain. |
+
+To recover all historical campaign files in a scratch directory,
+without switching the current checkout or restoring old production code:
+
+```sh
+mkdir -p /tmp/inox-fast-research
+git archive 54101c91a89a117c5aeb4674537807b4f8dc4f8d experiments/fast-20261224 \
+  | tar -xf - -C /tmp/inox-fast-research
+```
+
+A resumed implementation is reconciled with current master. Do not
+apply old diagnostic patches blindly or convert parked experiments
+into flags merely to preserve them. The active stack/coroutine
+research and the shared continuation-path flag are unaffected.
+See [Inox #41](https://github.com/JeanHuguesRobert/Inox/issues/41)
+and [#42](https://github.com/JeanHuguesRobert/Inox/issues/42).
+
+## 6. Boundaries of this publication
+
+This is design-in-the-open research evidence, not a new binary release or a claim that the prototypes are equivalent to the full reference engine. The active priorities are the stack and control work and remaining conformance coverage beyond the qualified shared subset. The native addressing alternatives, optional JavascriptInox static-Fast profile and Wasm kernels are parked as recorded above; their qualification is conditional on resumption, not an active commitment. The static typing rejection is a design direction, not a change to the physical representation of Cells or an obligation to infer types.
