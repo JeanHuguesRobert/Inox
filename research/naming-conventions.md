@@ -102,6 +102,35 @@ These are read aloud naturally: `even?` is *"even-question"*, `name!` is
 *"name-bang"*, `tell-to/` is *"tell-to-of"*. The suffixes are documented
 in the spec; this table is the short reference.
 
+## Candidate convention: visible construction, ordinary application style (2026-12-26)
+
+The Principal welcomes uppercase construction words, primarily in
+genuinely low-level source, but prefers lowercase in ordinary applications.
+Explore this as a style convention, not a syntax rule or adopted naming
+requirement. Distinguish the level at which a reader needs to reason
+about code construction from the implementation phase of a word.
+Uppercase can make explicit emission, fixup and other compiler-level
+operations visible in bootstrap, dialect or deliberately low-level code.
+Application-facing abstractions should ordinarily remain lowercase even
+when implemented by immediate words or macros. A selective uppercase
+directive may be useful at an exceptional explicit construction boundary.
+Do not capitalize all immediate words or all low-level runtime primitives.
+
+[Factor parsing words](https://docs.factorcode.org/content/article-parsing-words.html)
+use uppercase names by convention, whereas its
+[macros](https://docs.factorcode.org/content/article-macros.html) are a
+separate mechanism. [Gforth case conventions](https://gforth.org/manual/Case-insensitivity.html)
+also illustrate that typography need not determine execution semantics.
+Inox should keep actual phase semantics in the definition's properties
+and context, not infer them from capitalization. Existing lowercase
+control words that execute first-class blocks and explicit flat branch
+construction forms are distinct contracts, not merely case variants.
+Do not introduce a second vocabulary globally just to capitalize names;
+use existing dialect/local vocabulary mechanisms if a concrete use
+justifies aliases. Preserve existing naming and public APIs while
+evaluating real examples. No code change or case-sensitivity change
+is implied by this working hypothesis.
+
 ## Design influences
 
 Each row names a tradition Inox draws from, what it took, and where the
