@@ -766,6 +766,51 @@ integration discipline, not a permanent constraint on language
 evolution. The next step is still `inline` and `recurse` under the
 existing cactus flag; neither has yet been changed.
 
+#### Common flag introspection: constant and mutable materializations (2026-12-26)
+
+Principal clarification: the new experimental feature discovery is
+closely related to Inox's existing activation/deactivation of interpreter
+mechanisms, notably Fast mode and individual diagnostic domains.
+A flag has an identity, an effective current value and a mutability
+property that depends on the engine materialization. A flag need not
+be a runtime variable: C++ may materialize it as a constant, removing
+all associated execution-time tests. Native static Fast necessarily
+reports Fast enabled; a dynamically selectable engine can change it.
+
+The existing code already implements this distinction with
+`INOX_*_NDE` macros, e.g. `de` and `check_de` become constant false
+under `INOX_FAST`, while the TypeScript reference and usual native
+Normal build keep mutable variables. Determine mutability from the
+actual compilation options of each domain, not simply from the
+Normal/Fast label. The experimental cactus and path flags currently
+remain fixed at build time.
+
+Extend the existing feature catalogue rather than creating a parallel
+debug registry. Candidate future interfaces: `feature.mutable?`,
+and an explicit setter for mutable flags, reusing existing mode/domain
+transition functions. Keep unknown, disabled, immutable and mutable
+distinct; do not silently claim to have changed a fixed value.
+A compile-time conditional observes the effective value at the
+moment of compilation; subsequent dynamic changes do not rewrite code
+already emitted. Distinguish native CLI build-time reporting, before
+VM initialization, from live VM state. No requirement to make every
+flag mutable, no new branch in ordinary dispatch.
+
+Observed separately in the existing `fast!` implementation:
+its comment says it returns the previous Fast state, but it returns
+the previous `de` bit, not `!(de || check_de)` as `fast?` does.
+A direct probe (`fast?`, set true, `fast?`, set false, `fast?`,
+printing raw values) produced 0|1|1|0|0 in TypeScript and
+1|0|1|0|1 in the static native Fast build. The setter result is
+therefore inconsistent with the documented previous-state contract.
+Qualify and correct this separately when reconciling the interfaces;
+do not infer the effective state from its current return value.
+
+This is a recorded design clarification, not yet implementation of
+the dynamic catalogue or a change to the `fast!` contract. The
+immediate next construction-context increment remains inline/recurse
+under the existing cactus flag.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
