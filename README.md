@@ -155,6 +155,58 @@ they no longer serve an experimental or compatibility purpose.
 The planned Cactus Stack work will use the same isolation mechanism; the
 stack architecture itself is not implemented by this first experiment.
 
+
+### Local work and experiment retirement (Principal clarification)
+
+Integration and publication are choices, not obligations for every
+attempt. Distinguish four levels of work:
+
+| Level | Location | Meaning |
+| --- | --- | --- |
+| Local exploration | Uncommitted edits, scratch files or a disposable workspace | May be intentionally ephemeral; not automatically staged or published. |
+| Local versioned work | Local Git commits, optionally a local branch | Recoverable local history; no automatic push. |
+| Shared experiment | Canonical master, behind an independent disabled-by-default flag when it affects the runtime | Reproducible, shared unfinished work; not an adopted language feature. |
+| Adopted feature | Canonical master, nominal implementation | Qualified and accepted; remove temporary alternatives when no longer needed. |
+
+A local workspace may also contain deliberately untracked inputs or
+generated files. Use an outside-repository scratch directory or local
+Git exclusions (`.git/info/exclude`) as appropriate; exclusions do not
+hide edits to already tracked files. A separate local branch or worktree
+is an option, not a requirement. Never automatically stage, commit, push,
+or discard deliberately local work. Durable project knowledge and
+publishable results still follow the existing scoped Corpus and WIP
+handoff rules; private work is not automatically public.
+
+A temporary experimental flag belongs to its existing cognitive packet
+(for path continuations, Inox #42). Record its purpose, activation and
+exit criteria, and last useful reference. Review it at meaningful
+milestones and packet closure, without adding a separate flag registry.
+A flag is not an entitlement to remain indefinitely in the active source:
+
+- **Adopt:** after qualification and acceptance, remove the temporary flag
+  and superseded implementation, retaining useful tests.
+- **Park:** preserve the last useful Git revision and the reason,
+  evidence and resumption condition in the owning packet; remove the
+  inactive implementation, registration, flag, and obsolete build/test
+  wiring from current master. Resume by reconciling the recorded source
+  with current master, not by rolling production back.
+- **Abandon:** remove the abandoned implementation and temporary wiring
+  by an ordinary forward commit, record the reason, and retain useful
+  negative results. Git history already preserves published revisions.
+  Do not rewrite shared history just to clean the current source.
+- **Continue:** keep only genuinely active experiments in the source;
+  an enduring supported build option is a separate explicit decision.
+
+Before retiring an experiment, inspect unique local work and dependencies,
+preserve intended evidence, and test the remaining default and relevant
+experimental configurations. Remove generated projections by regenerating
+them from source. Never erase local-only work merely because its flag or
+packet is retired. The historical Git reference is a recovery aid, not
+another active development branch.
+
+This applies the existing [Super Agile flag lifecycle and WIP
+policy](https://github.com/JeanHuguesRobert/cogentia/blob/main/instructions/AGENTS.policy-engineering.md#super-agile--forward-only-development-live-reality-tests).
+
 ## Two versions / two audiences (scripting vs system programming)
 
 Per the explicit design idea:
