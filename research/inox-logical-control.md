@@ -551,6 +551,65 @@ permits, and reuse existing budget/slice contracts where it does not.
 No new flag, syntax, mandatory metadata or scheduler behavior is
 introduced by this study.
 
+#### Programmable definition construction and compilation semantics (2026-12-26)
+
+Design study, not a language change. The Principal suggests generalizing
+the deferred self-reference resolution mechanism to operations on the
+definition under construction, in particular allowing modifiers such as
+`inline` inside the definition as well as after its completion.
+
+Current behavior verified in native Fast using the header flags of two
+fresh verbs: postfix `. inline` marks the newly completed verb;
+`inline` in the body compiles an ordinary runtime call to the modifier;
+`{| inline |}` in the body runs the modifier at compile time but marks
+the previously completed verb. The latter follows from
+`primitive_inline` using `the_last_defined_verb`. `eval_is_compiling`
+and `immediate_mode_level` already distinguish definition construction
+and forced immediate evaluation. `immediate` and `inline` are different
+header properties, and both setters are ordinary primitives today.
+
+A candidate is an explicit construction context, holding the name,
+pending header flags and, only when needed, unresolved references or
+finalization actions. Finalization materializes its properties into the
+existing definition header and resolves explicitly requested self-calls.
+An explicit `recurse` would denote this definition, even when replacing
+an earlier definition; the ordinary same-name reference still denotes
+the existing definition if present, and `/name tag.run` stays late
+bound. These are three distinct binding semantics. No runtime test
+should be added to ordinary calls.
+
+Distinguish a modifier's target (definition under construction versus
+completed definition), the phase of its invocation (source interpretation,
+compilation, ordinary execution), and its effect (emit code, set pending
+properties, transform a definition, or register a fixup). A global
+compilation-state test alone does not distinguish an explicit execution
+of an ordinary helper from a direct compiler directive. Retain the
+existing deliberate runtime use of defining words unless explicitly
+migrated; test aliases such as `immediate!`, forced immediate regions,
+nested blocks, quotation and redefinition before changing immediacy.
+Do not assume that changing the immediacy flag of all existing modifiers
+would be compatible with bootstrap.
+
+Related designs:
+- [ANS Forth rationale](https://forth-standard.org/standard/rationale):
+  separate compilation and interpretation semantics and POSTPONE.
+- [Gforth combined words](https://gforth.org/manual/Combined-words.html):
+  independent behaviors, and pitfalls of state-smart words when quoted
+  or postponed.
+- [Gforth inline definitions](https://gforth.org/manual/1.0/Inline-Definitions.html):
+  distinguish compile-time expansion from immediate macros.
+- [muforth design notes](https://muforth.dev/readme/): compiler chains
+  and colorForth's lexical selection of operations.
+- [Factor parsing words](https://docs.factorcode.org/content/article-tour-parsing-words.html)
+  and [macros](https://docs.factorcode.org/content/article-macros.html):
+  explicit parser and code expansion interfaces.
+
+Start with a small construction-context experiment (`inline`,
+`recurse`), not a wholesale Forth compatibility layer. Consider the
+generalization to scoped-resource wrappers and programmable finalizers
+only after the phase/target distinction is qualified. Syntax, flag
+representation and treatment of runtime modifiers remain open.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
