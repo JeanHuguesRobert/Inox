@@ -24686,7 +24686,10 @@ function primitive_eval(){
             // Restore target object
             eval_do_machine_code( tag_from_control );
             eval_do_tag_literal( operand_X( call_verb_name ) );
-            eval_do_machine_code( tag_run_method_by_name );
+            // The selector is already interned by eval_do_tag_literal.
+            // Use the same tag dispatch as a postfix method call, avoiding
+            // two text-to-symbol scans on every invocation (Inox #42).
+            eval_do_machine_code( tag_run_method );
 
           // If @xx.yy.zz{ call
           } else if( tlen( call_verb_name ) > 1
@@ -24759,7 +24762,10 @@ function primitive_eval(){
             // Restore target from control stack
             eval_do_machine_code( tag_from_control );
             eval_do_tag_literal( operand_X( call_verb_name ) );
-            eval_do_machine_code( tag_run_method_by_name );
+            // The selector is already interned by eval_do_tag_literal.
+            // Use the same tag dispatch as a postfix method call, avoiding
+            // two text-to-symbol scans on every invocation (Inox #42).
+            eval_do_machine_code( tag_run_method );
 
           // If ) of @xx.yy.zz( call
           } else if( tlen( call_verb_name ) > 1

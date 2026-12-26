@@ -1,0 +1,114 @@
+{
+  "baseline_commit": "9f88a55f5887f66441395ce1ad2138d5ab39b561",
+  "candidate_source_sha256": "744e5d9a22216a6dc0559d1c3d4c79678a0aa8a3f9a3140deeef417051b20831",
+  "baseline_executable_sha256": "2df30a40a7c2838a6b47e3c9c4244858ecd1b83c2dae6f510b8d3a42bff6e7aa",
+  "candidate_executable_sha256": "4ac425e943c0b570225f3efc2e29b74ef7ee324feab00bc8df45bac6aadb6a83",
+  "environment": "Fracta2 aarch64, CPU 1, GCC 13.3.0 -O3 -DINOX_FAST, full L9",
+  "measurement": "VM now() milliseconds within evaluated body; excludes source loading/compilation; three matched alternating observations per variant; verifies exact accumulator; no instrumentation",
+  "root_cause": "Compiled parenthesized and block method calls emitted run-method-by-name even though selector was already interned. This does tag->text then two linear symbol_lookup scans before cached dispatch.",
+  "correction": "Emit run-method for both syntax forms; leave explicit run-method-by-name intact. Literal zero selector now agrees with plain method syntax (rather than routing via interpret).",
+  "results": {
+    "postfix": {
+      "iterations": 1000000,
+      "before": [
+        73,
+        73,
+        74
+      ],
+      "after": [
+        74,
+        74,
+        73
+      ],
+      "before_ns": 73.0,
+      "after_ns": 74.0,
+      "speedup": 0.9864864864864865
+    },
+    "parenthesized": {
+      "iterations": 100000,
+      "before": [
+        1544,
+        1548,
+        1561
+      ],
+      "after": [
+        9,
+        9,
+        8
+      ],
+      "before_ns": 15480.0,
+      "after_ns": 90.0,
+      "speedup": 172.0
+    },
+    "times": {
+      "iterations": 100000,
+      "before": [
+        1644,
+        1574,
+        1551
+      ],
+      "after": [
+        18,
+        17,
+        17
+      ],
+      "before_ns": 15740.0,
+      "after_ns": 170.0,
+      "speedup": 92.58823529411765
+    },
+    "range": {
+      "iterations": 100000,
+      "before": [
+        1547,
+        1550,
+        1549
+      ],
+      "after": [
+        13,
+        13,
+        13
+      ],
+      "before_ns": 15490.0,
+      "after_ns": 130.0,
+      "speedup": 119.15384615384616
+    },
+    "countdown": {
+      "iterations": 100000,
+      "before": [
+        1566,
+        1555,
+        1548
+      ],
+      "after": [
+        11,
+        12,
+        12
+      ],
+      "before_ns": 15550.0,
+      "after_ns": 120.0,
+      "speedup": 129.58333333333334
+    }
+  },
+  "qualification": {
+    "method_protocol_positive": {
+      "typescript": 46,
+      "cpp_normal": 46,
+      "cpp_fast": 46
+    },
+    "method_protocol_negative": {
+      "typescript": 8,
+      "cpp_normal": 8,
+      "cpp_fast_matches": 1,
+      "cpp_fast_preexisting_divergences": 7,
+      "baseline_identical": true
+    },
+    "l9_bootstrap": {
+      "typescript": 29,
+      "cpp_fast": 29
+    },
+    "loop_control_typescript_minimal_and_l9": 82,
+    "target_generation": "pass",
+    "build": "pass",
+    "scope": "No full runtime-wide conformance or general performance campaign claimed."
+  }
+}

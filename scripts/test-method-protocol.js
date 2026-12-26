@@ -5,6 +5,10 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const cwd=fileURLToPath(new URL('..',import.meta.url));
 const cases=[
+ ['parenthesized run uses current method', 'to p 0 { 1 + } >b from: 1 to: 5 do: { $b .run() }; out. p','5'],
+ ['block argument and parenthesized call agree', 'to integer.apply >n >b $n $b run. to integer.apply{ integer.apply. to p 5 .apply{ 2 * } out 5 .apply( { 2 * } ) out. p','1010'],
+ ['parenthesized method preserves dynamic redefinition', 'to integer.calc drop 1. to p 0 .calc() out /integer /calc { drop 2 } define-method 0 .calc() out. p','12'],
+ ['literal zero tag dispatch agrees across syntax forms', 'to integer.void drop 42. to integer.interpret drop drop 99. to p 1 .void out "|" out 1 .void() out. p','42|42'],
  ['postfix two arguments in order','to p sample/class{ thing/superclass calc/it-method{ >b >a $a out $b out } } 3 7 sample/make{ } .calc. p','37'],
  ['parenthesized two arguments in order','to p sample/class{ thing/superclass calc/it-method{ >b >a $a out $b out } } sample/make{ } .calc( 3, 7 ). p','37'],
  ['inherited two arguments in order','to p sample/class{ thing/superclass calc/it-method{ >b >a $a out $b out } } child/class{ sample/superclass } child/make{ } .calc( 3, 7 ). p','37'],
