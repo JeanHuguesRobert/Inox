@@ -240,6 +240,47 @@ Qualification: `node scripts/test-construction-context.js <native-exe> 1`
 (flag enabled), or pass 0 for the ordinary engine. Included in the
 existing native feature matrix; no additional feature flag.
 
+### Explicit branch construction (Cactus flag)
+
+The experimental compiler supplies two operations for forward relative
+branches: `compile.branch ( branch-tag -- origin )` and
+`compile.resolve ( origin -- )` (target is the current code position).
+The branch kinds are `/branch.unless` and `/branch.jump`. The library
+implements the following immediate words in Inox itself:
+
+```forth
+to branch-if /branch.unless compile.branch . immediate
+to branch-else /branch.jump compile.branch swap compile.resolve . immediate
+to branch-end compile.resolve . immediate
+```
+
+For example:
+
+```forth
+to factorial
+  dup 1 <= branch-if
+    drop 1
+  branch-else
+    dup 1 - recurse *
+  branch-end
+.
+```
+
+These are explicit flat control forms, not automatic rewrites of
+`if-else` and not new parser syntax. They share the containing
+activation (including return, local and on-return semantics).
+Ordinary block forms remain available. Compile-time origins are
+indices into the growable code buffer; unresolved branches are
+tracked, and crossing a literal-block boundary or leaving an origin
+unresolved is rejected. Each emitted branch is one primitive Cell
+whose value is the displacement from the following instruction.
+
+The focused suite is `node scripts/test-branch-construction.js <native-exe> 1`
+(or 0 with cactus disabled). The native matrix also accepts optional
+profile, path flag and cactus flag arguments for bounded qualification,
+e.g. `node scripts/test-native-experimental-features.js fast 1 1`;
+the default remains the full matrix.
+
 ### Local work and experiment retirement (Principal clarification)
 
 Integration and publication are choices, not obligations for every

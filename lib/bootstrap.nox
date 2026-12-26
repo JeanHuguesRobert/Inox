@@ -51,6 +51,13 @@ to then{          if.            inline
 to else{          if-not.        inline
 to finally{       on-return.     inline
 
+~~ Explicit branch construction: immediate library words, no parser rules.
+/experimental.cactus-stacks feature? compile-if
+to branch-if /branch.unless compile.branch . immediate
+to branch-else /branch.jump compile.branch swap compile.resolve . immediate
+to branch-end compile.resolve . immediate
+compile-end
+
 to {}             { }.           inline
 to {drop}         /drop definition literal. immediate!
 to in-range?      top <= and{ >= }

@@ -993,6 +993,54 @@ Next experiment: expose minimal emission/mark/resolution operations
 and express one nested control form in Inox, qualifying the generated
 code. Keep compilation-context overhead off the execution hot path.
 
+#### Explicit forward branch construction in Inox (2026-12-26)
+
+Second construction-context increment under the existing cactus flag.
+Two compiler operations emit and resolve a forward branch, plus two
+single-Cell runtime primitives whose value is a relative displacement
+from IP after dispatch. No extra opcode type or run-loop branch.
+The bootstrap implements branch-if/branch-else/branch-end as ordinary
+immediate Inox definitions using the compile-time data stack, gated by
+feature introspection. The compiler does not recognize their spelling.
+No automatic transformation of existing alternatives, no new flag.
+
+Pending origins are stable buffer indices, recorded in an ordinary
+Inox stack, allocated only when needed and released at definition
+completion. The list preserves emission order, so resolving ELSE's
+earlier origin leaves its new jump pending. Reject unknown origins,
+cross-block resolutions and unfinished origins on closing a literal
+block or definition. This is a minimal branch-specific construction
+obligation, not yet a general semantic-context or dialect hook.
+Only forward branches are implemented. The explicit form shares the
+containing activation; return and finalizers therefore have their
+ordinary containing-activation semantics, not an implicit block's.
+
+Reality tests: the literal two-way alternative with condition
+1 1 = and values 42/99 has 8 Cells vs 13 for two blocks plus if-else
+(includes final return, no debug-info), and control-depth is one Cell
+lower inside the selected arm in both Normal and Fast. The actual
+branch displacements are 2 and 1 Cells. No CPU speedup claimed or
+throughput benchmark in this increment.
+
+29/29 focused tests in each of four cactus-enabled native
+configurations; 3/3 in each of four disabled configurations and
+TypeScript (131/131 total). Includes nested and empty arms, zero
+displacement, buffer and pending-stack growth, inline relocation,
+recurse, local access, return and finalization, user-defined immediate
+directives and invalid origins. Existing fast!, introspection,
+construction-context, cactus and path suites passed across the
+applicable native combinations; target generation passed. The
+monolithic Normal matrix was interrupted by the execution channel
+before its last combined configuration completed; targeted tests
+were used for the remainder and Fast configurations. Do not claim
+the whole matrix wrapper (including every physical ownership probe)
+ran to completion. The matrix now accepts bounded configuration
+selection. One incorrect disassembly probe passed a tag instead of
+the definition address; rerun with the proper operand confirmed the
+expected code. No production effect. Next: factor only the common
+construction operations demonstrated by these two increments,
+and consider explicit backward destinations before new syntax.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and

@@ -13,6 +13,8 @@ const env={...process.env,INOX_WITH_L9:'0',INOX_FULL:'0',INOX_L9:'0',INOX_TEST:'
 const compiler=process.env.CXX||'g++';
 const selected=process.argv[2]||'all';
 assert.ok(['all','normal','fast'].includes(selected));
+const selectedPath=process.argv[3]||'all',selectedCactus=process.argv[4]||'all';
+assert.ok(['all','0','1'].includes(selectedPath)&&['all','0','1'].includes(selectedCactus));
 function run(cmd,args,options={}){
   const r=spawnSync(cmd,args,{cwd:tmp,env,encoding:'utf8',timeout:90000,maxBuffer:32*1024*1024,...options});
   assert.ifError(r.error);
@@ -69,6 +71,8 @@ try{
   for(const mode of ['normal','fast']){
     if(selected!=='all'&&mode!==selected)continue;
     for(const enabled of [0,1])for(const segmented of [0,1]){
+      if(selectedPath!=='all'&&Number(selectedPath)!==enabled)continue;
+      if(selectedCactus!=='all'&&Number(selectedCactus)!==segmented)continue;
       const exe=path.join(tmp,mode+'-'+enabled+'-'+segmented);
       const flags=['-std=c++17','-O2',...(mode==='fast'?['-DINOX_FAST']:[]),...(enabled?['-DINOX_EXPERIMENTAL_PATH_CONTINUATIONS=1']:[]),...(segmented?['-DINOX_EXPERIMENTAL_CACTUS_STACKS=1']:[])];
       run(compiler,[...flags,source,'-o',exe]);
@@ -82,6 +86,9 @@ try{
       const construction=run(process.execPath,[path.join(root,'scripts/test-construction-context.js'),exe,String(segmented)],{cwd:root});
       assert.ok(construction.includes(segmented?'Construction context: 18/18':'Construction context: 5/5'));
       process.stdout.write(construction);
+      const branches=run(process.execPath,[path.join(root,'scripts/test-branch-construction.js'),exe,String(segmented)],{cwd:root});
+      assert.ok(branches.includes(segmented?'Branch construction: 29/29':'Branch construction: 3/3'));
+      process.stdout.write(branches);
       const l9={...env,INOX_WITH_L9:'1'};
       const call=code=>run(exe,['-e',code],{env:l9});
       assert.equal(call('to p if: /path.step verb.exist? then: { "1" out } else: { "0" out }; "|" out if: /path.method verb.exist? then: { "1" out } else: { "0" out }; . p'),enabled+'|'+enabled);

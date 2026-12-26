@@ -19400,6 +19400,7 @@ primitive( "operator", primitive_operator );
 // Nested syntactic blocks share this definition-level state.
 static Value construction_flags = 0;
 static bool construction_self_fixup = false;
+static Area construction_branch_origins = 0;
 #endif
 }*/
 function primitive_inline(){
@@ -23286,6 +23287,7 @@ function eval_definition_begin(){
   #if INOX_EXPERIMENTAL_CACTUS_STACKS
   construction_flags = 0;
   construction_self_fixup = false;
+  parse_block_start = -1;
   #endif
   }*/
   if( parse_codes == 0 ){
@@ -23352,6 +23354,19 @@ function eval_definition_end(){
 // Called when terminating a new verb definition
 
   check_de&&mand( eval_is_compiling() );
+
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  if( construction_branch_origins ){
+    if( stack_length( construction_branch_origins ) != 0 ){
+      FATAL( "unresolved construction branch" );
+      return;
+    }
+    stack_free( construction_branch_origins );
+    construction_branch_origins = 0;
+  }
+  #endif
+  }*/
 
   // Add a final return
   set_return_cell( the_tmp_cell );
@@ -23813,6 +23828,68 @@ function add_machine_code( code : Tag ){
 
 /*c{
 #if INOX_EXPERIMENTAL_CACTUS_STACKS
+// Single Cell relative branches. IP already points to the following Cell.
+// The ordinary interpreter dispatch and stack arithmetic are unchanged.
+static Tag construction_jump_tag = 0, construction_unless_tag = 0;
+static void primitive_construction_jump(){
+  IP += value_of( IP - ONE );
+}
+static void primitive_construction_unless(){
+  if( pop_boolean() == 0 )IP += value_of( IP - ONE );
+}
+
+// compile.branch (branch-tag -- origin). Origin is an index, not an
+// address into the growable code buffer. Track only unresolved branches.
+static void primitive_compile_branch(){
+  if( !eval_is_compiling() || !tsome( parse_new_verb_name ) ||
+      TOS <= ACTOR_data_stack || type_of( TOS ) != type_tag ){
+    FATAL( "compile.branch: expected definition and branch tag" );
+    return;
+  }
+  const Tag kind = pop_tag();
+  if( kind != construction_jump_tag && kind != construction_unless_tag ){
+    FATAL( "compile.branch: unknown branch kind" );
+    return;
+  }
+  add_debug_info();
+  const Index origin = stack_length( parse_codes );
+  if( !construction_branch_origins )construction_branch_origins = stack_preallocate( 8 );
+  set( the_tmp_cell, type_integer, tag_integer, origin );
+  stack_push( construction_branch_origins, the_tmp_cell );
+  set( the_tmp_cell, type_primitive, kind, 0 );
+  stack_push( parse_codes, the_tmp_cell );
+  push_integer( origin );
+}
+
+// compile.resolve (origin --). The current position is the destination.
+// Keep pending origins in emission order, allowing ELSE to resolve the
+// preceding origin while its newly emitted jump remains pending.
+static void primitive_compile_resolve(){
+  if( !eval_is_compiling() || !construction_branch_origins ||
+      TOS <= ACTOR_data_stack || type_of( TOS ) != type_integer ){
+    FATAL( "compile.resolve: expected pending branch origin" );
+    return;
+  }
+  const Index origin = pop_integer();
+  const Index end = stack_length( parse_codes );
+  const Index count = stack_length( construction_branch_origins );
+  if( origin <= parse_block_start || origin >= end ){
+    FATAL( "compile.resolve: branch outside current block" );
+    return;
+  }
+  Index i = count - 1;
+  while( i >= 0 && value_of( stack_at( construction_branch_origins, i ) ) != origin )i--;
+  if( i < 0 ){
+    FATAL( "compile.resolve: unknown or resolved branch" );
+    return;
+  }
+  set_value( stack_at( parse_codes, origin ), (end - origin - 1) * ONE );
+  for( ; i + 1 < count; ++i )
+    set_value( stack_at( construction_branch_origins, i ),
+      value_of( stack_at( construction_branch_origins, i + 1 ) ) );
+  clear( stack_pop( construction_branch_origins ) );
+}
+
 static void primitive_recurse(){
   if( !eval_is_compiling() || !tsome( parse_new_verb_name ) ){
     FATAL( "recurse: expected a definition under construction" );
@@ -23954,6 +24031,15 @@ primitive( "compile-block-begin", primitive_compile_block_begin );
  */
 
 function eval_block_end(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  if( construction_branch_origins && stack_length( construction_branch_origins ) &&
+      value_of( stack_peek( construction_branch_origins ) ) > parse_block_start ){
+    FATAL( "unresolved branch at block end" );
+    return;
+  }
+  #endif
+  }*/
 
   // Add a "return" at the end of the block, a 0/0/0 actually
   clear( the_tmp_cell );
@@ -26340,6 +26426,10 @@ static void init_globals(){
     native_register_cactus_primitives();
     set_verb_immediate_flag( tag("inline") );
     immediate_primitive("recurse", primitive_recurse);
+    construction_jump_tag = primitive("branch.jump", primitive_construction_jump);
+    construction_unless_tag = primitive("branch.unless", primitive_construction_unless);
+    primitive("compile.branch", primitive_compile_branch);
+    primitive("compile.resolve", primitive_compile_resolve);
   #endif
   #if INOX_EXPERIMENTAL_PATH_CONTINUATIONS
     native_register_experimental_path_primitives();
