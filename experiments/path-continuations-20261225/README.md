@@ -91,7 +91,19 @@ possible overhead to gain backtracking; the measured magnitude is now
 available for that decision. No code was deployed. The candidate is
 preserved as an executable patch, not merely a proposal.
 
-## Reproduce
+## Mainline opt-in (26 December 2026)
+
+Following the Principal's Super Agile decision, the C++ version of this
+candidate is now integrated in the canonical source under
+`INOX_EXPERIMENTAL_PATH_CONTINUATIONS` (default 0). The default and
+TypeScript implementations are unchanged. The historical patch below
+remains the record of the original experiment; it is not the current
+installation procedure. See the [build instructions](../../README.md#super-agile-experimental-native-features-26-december-2026).
+Run `npm run test:native-experimental-features` after building the
+TypeScript extractor. The original measurements qualify their recorded
+revision, not every subsequent build.
+
+## Reproduce the historical experiment
 
 From a clean checkout of the baseline or this experiment's publication,
 apply the patch (the touched runtime files must still match the baseline):

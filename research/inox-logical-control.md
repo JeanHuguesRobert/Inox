@@ -455,6 +455,19 @@ where provable, guarded inline caching, and linear lookup on realistic
 workloads before adopting any new fast path. No code change or
 performance result is implied.
 
+### Super Agile integration of experiments (Principal decision, 2026-12-26)
+
+Keep the validated and experimental C++ reference interpreter builds on
+the same canonical mainline; separate integration from feature activation.
+Use independent compile-time experimental flags, initially with the C++
+preprocessor, rather than a divergent development branch or a per-operation
+run-time test. The existing Normal/Fast distinction remains orthogonal.
+The continuation-driven path prototype is the first actual feature to
+exercise this policy. Its flag is off by default. See the
+[implementation and build contract](../README.md#super-agile-experimental-native-features-26-december-2026).
+Use this mechanism for the subsequent Cactus Stack experiment; do not
+infer that the stack design is already implemented or qualified.
+
 ### Related work: Cilk and libfork (2026-12-26)
 
 Frigo, Leiserson and Randall, [The Implementation of the Cilk-5

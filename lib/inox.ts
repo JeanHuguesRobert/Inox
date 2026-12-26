@@ -52,6 +52,15 @@ const INOX_SYMBOL_TABLE_LENGTH = 2048;
 #else
   #define INOX_USE_MALLOC 1
 #endif
+
+// Experimental features are individually opt-in, independent of Normal/Fast.
+// Keep their implementation and the validated implementation on master.
+#ifndef INOX_EXPERIMENTAL_PATH_CONTINUATIONS
+  #define INOX_EXPERIMENTAL_PATH_CONTINUATIONS 0
+#endif
+#if INOX_EXPERIMENTAL_PATH_CONTINUATIONS != 0 && INOX_EXPERIMENTAL_PATH_CONTINUATIONS != 1
+  #error INOX_EXPERIMENTAL_PATH_CONTINUATIONS must be 0 or 1
+#endif
 }*/
 
 
@@ -24066,6 +24075,44 @@ const tag_run_at_method = tag( "run-@method" );
  *  run-@method - run an it method on a path described target
  */
 
+/*c{
+#if INOX_EXPERIMENTAL_PATH_CONTINUATIONS
+// Port of the preserved 2026-12-25 candidate. Register only in an opted-in
+// native build; the validated dictionary must not acquire these tags.
+static Tag tag_path_step = 0;
+static Tag tag_path_method = 0;
+static void primitive_path_step(){
+  const Tag member = eat_tag( CSP );
+  CSP -= ONE;
+  const Cell target = TOS;
+  if( check_de && !is_a_reference( target ) ){
+    FATAL( "run-@method: path target is not an object" );
+    return;
+  }
+  const Cell ptr = object_get( reference_of( target ), member );
+  if( ptr == 0 ){
+    FATAL( "Object variable not found, named " + tag_as_text( member ) );
+    return;
+  }
+  // Acquire the result before consuming its possibly sole owner.
+  copy_cell( ptr, TOS + ONE );
+  move_cell( TOS + ONE, target );
+  pop_ip();
+}
+static void primitive_path_method(){
+  const Tag method = eat_tag( CSP );
+  CSP -= ONE;
+  pop_ip();
+  run_method( method );
+}
+static void native_register_experimental_path_primitives(){
+  // Native registrations inside a function are explicit, not postponed.
+  tag_path_step = primitive("path.step", primitive_path_step);
+  tag_path_method = primitive("path.method", primitive_path_method);
+}
+#endif
+}*/
+
 function primitive_run_at_method(){
   // Compiler-internal protocol: args... receiver path-tag... method-tag count.
   // An explicit count avoids confusing a member named "it" with the receiver.
@@ -24076,6 +24123,28 @@ function primitive_run_at_method(){
   }
   const top = TOS;
   const target = top - count;
+  /*c{
+  #if INOX_EXPERIMENTAL_PATH_CONTINUATIONS
+    if( count == 1 ){
+      const Tag method = eat_tag( top );
+      TOS = target;
+      run_method( method );
+      return;
+    }
+    if( !reserve_actor_stack( true, 2 * count + 1 ) )return;
+    defer( tag_run_at_method, IP );
+    const Cell step = definition_of( tag_path_step );
+    const Cell finish = definition_of( tag_path_method );
+    for( Cell selector = top; selector > target; selector -= ONE ){
+      CSP += ONE;
+      raw_move_cell( selector, CSP );
+      defer( selector == top ? tag_path_method : tag_path_step,
+             selector == top ? finish : step );
+    }
+    TOS = target;
+    pop_ip();
+  #else
+  }*/
   let ii = target + ONE;
   while( ii < top ){
     const member = eat_tag( ii );
@@ -24096,6 +24165,7 @@ function primitive_run_at_method(){
   const method = eat_tag( top );
   TOS = target;
   run_method( method );
+  //c/ #endif
 }
 
 primitive( "run-@method", primitive_run_at_method );
@@ -25954,6 +26024,10 @@ static void init_globals(){
   // collected and then inserted here in the generated C++ source file.
   ALL_PRIMITIVE_DECLARATIONS
 
+  #if INOX_EXPERIMENTAL_PATH_CONTINUATIONS
+    native_register_experimental_path_primitives();
+  #endif
+
 }*/
 
   forget_parameters_definition = definition_of( tag_forget_parameters );
@@ -26327,8 +26401,17 @@ static int repl(){
 
 int main( int argc, char* argv[] ){
   if( argc > 1 ){
+    if( strcmp(argv[1],"--features")==0 ){
+      #ifdef INOX_FAST
+        puts("mode=fast");
+      #else
+        puts("mode=normal");
+      #endif
+      printf("experimental.path-continuations=%d\n", INOX_EXPERIMENTAL_PATH_CONTINUATIONS);
+      return 0;
+    }
     if( strcmp(argv[1],"--help")==0 || strcmp(argv[1],"-h")==0 ){
-      printf("Inox native: inox [-e CODE | FILE] [ARGS...]\n");
+      printf("Inox native: inox [--features | -e CODE | FILE] [ARGS...]\n");
       return 0;
     }
     if( strcmp(argv[1],"-e")==0 || strcmp(argv[1],"--eval")==0 ){

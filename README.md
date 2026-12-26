@@ -116,6 +116,45 @@ These are recorded results at their respective revisions, including the fresh Ja
 
 The pattern is old (Forth, 1970). The application is new: building **uncapturable computational nodes** that descend gracefully from Node.js to bare metal as the underlying network matures.
 
+## Super Agile: experimental native features (26 December 2026)
+
+The Principal distinguishes integration into the canonical mainline from
+activation in a validated runtime. Both validated and experimental builds
+come from the current `master` source. Each experimental feature has an
+independent numeric `INOX_EXPERIMENTAL_*` C++ preprocessor flag, defaulting to
+0. Normal/Fast is a separate build dimension. The disabled branch must
+preserve the existing behavior and introduce no run-time dispatch test;
+experimental-only primitives and state must also be excluded.
+
+The first flag is `INOX_EXPERIMENTAL_PATH_CONTINUATIONS`. It enables the
+[continuation-driven path experiment](experiments/path-continuations-20261225/README.md)
+without promoting it to validated behavior. The TypeScript reference
+retains its existing behavior at this stage.
+
+From the same checkout (Linux, C++17):
+
+```sh
+npm run build
+node builds/inox.js --build-targets
+g++ -std=c++17 -O2 builds/inox.cpp -o builds/inox-native
+g++ -std=c++17 -O2 -DINOX_EXPERIMENTAL_PATH_CONTINUATIONS=1 builds/inox.cpp -o builds/inox-native-experimental
+builds/inox-native --features
+builds/inox-native-experimental --features
+npm run test:native-experimental-features
+```
+
+Add `-DINOX_FAST` independently to either compilation. The CLI
+`--features` reports the actual compiled mode and flag values, without
+executing user code. The regression test builds all four combinations,
+checks absence of experimental definitions in the default build, and
+exercises the opted-in behavior. Integration is not qualification or
+activation: retain the default at 0 until the feature is separately
+qualified and accepted. Once adopted, remove obsolete alternatives when
+they no longer serve an experimental or compatibility purpose.
+
+The planned Cactus Stack work will use the same isolation mechanism; the
+stack architecture itself is not implemented by this first experiment.
+
 ## Two versions / two audiences (scripting vs system programming)
 
 Per the explicit design idea:
