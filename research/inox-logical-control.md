@@ -1245,6 +1245,84 @@ Use bounded buffering (retain necessary lexical/lookahead context)
 and measure against contiguous-text baseline before generalization.
 No implementation, new flag, deployment or adopted provider API yet.
 
+#### Streams beyond text: lessons from Go and Node.js (2026-12-26)
+
+The Principal asks to explore streams more broadly, particularly Go
+and Node.js. The tokenizer is a first useful consumer, not the boundary
+of the concept. Distinguish a general incremental sequence of Cells
+or chunks from byte/text adapters, and from Toubkal's reactive-set
+semantics (add/remove/update rather than only ordered delivery).
+
+[Go io](https://pkg.go.dev/io) demonstrates minimal independent read,
+write and optional close/seek contracts, partial reads/writes, explicit
+EOF/error and composition (Copy, LimitReader, MultiReader, TeeReader,
+MultiWriter). Copy can delegate to WriterTo or ReaderFrom capabilities
+instead of always routing through a generic intermediary. io.Pipe is
+a synchronous byte rendezvous without an internal buffer; it must
+handle partial consumption of one write, unlike a Cell message.
+[bufio](https://pkg.go.dev/bufio) adds buffering and scanning separately;
+a borrowed ReadSlice is invalidated by subsequent reads.
+[Rust BufRead](https://doc.rust-lang.org/std/io/trait.BufRead.html)
+separates fill_buf from consume, a useful model for an Inox Range
+view of currently available data, with explicit lifetime and cursor
+advancement. No mandatory static typing or ownership language implied.
+
+[Go iter](https://pkg.go.dev/iter) and its [range-functions
+design](https://go.dev/blog/range-functions) separate push callbacks
+from pull next/stop; single-use iterators need not be replayable.
+Early consumer termination must release producer resources.
+[Go pipelines](https://go.dev/blog/pipelines) show upstream cancellation
+when a downstream stage stops early, especially with concurrent stages.
+
+[Node streams](https://nodejs.org/api/stream.html) expose Readable,
+Writable, Duplex and Transform, sync/asynchronous production,
+async-iterator consumption, pipeline cleanup, and backpressure
+(write returning false, drain, configurable highWaterMark; the latter
+is a threshold, not a universal hard memory bound).
+[Node iterable streams v26.9.0](https://nodejs.org/download/release/v26.9.0/docs/api/stream_iter.html)
+are explicitly experimental behind --experimental-stream-iter.
+They separate pull/pullSync and push, amortize awaits using batches
+of byte chunks, distinguish stateless and stateful transforms, and
+offer explicit backpressure policies including strict limits.
+Study the mechanisms, not wholesale adoption of the API.
+
+Inox already has L9 rendezvous-core used by port and generator, with
+two-sided exchange, independent non-consuming readiness, withdrawal
+of pending offers and close-because. message-queue supplies bounded
+message buffering, but capacity is in messages and current close
+rejects gets rather than promising a graceful drain. Neither is yet a
+general stream contract. Reuse these as optional adapters. Default
+a local lazy pipeline to pull and ordinary calls or intra-Task
+coroutines; materialize separate Tasks only where independent progress
+is useful. A synchronous callback chain can often suffice.
+Backpressure is naturally propagated in a strictly demand-driven
+pipeline absent independent prefetch; push needs explicit credits or
+bounded pending data and wakeup. A queue of 10 chunks is not a byte
+budget unless chunk sizes are bounded too.
+
+Candidate incremental operations: source, sink, transform, transfer,
+limit/take, concat, filter/map, optional buffer and tee. Distinguish
+normal end with possible transform flush, temporary unavailability,
+failure, early stop/cancellation and close of an owned resource.
+Partial final data must not be discarded. For a finite local stream,
+never require asynchronous machinery or a scheduler hop for every
+chunk, much less every byte/Cell. A direct buffer/Range plus cursor
+is a useful fast path; borrowed views must remain valid until release
+or be copied/pinned. Multiple consumers require explicit policy:
+split work, duplicate all data (possibly slowest-reader pressure),
+or intentionally lossy observation. Do not equate streams and
+pubsub or assume replay, seek, fanout, infinite length or concurrency.
+
+Next: keep the previously scoped tokenizer refill experiment as
+the first consumer, expose only the smallest synchronous provider
+contract proved by it. Test generated finite streams, transforms and
+early stop before adding asynchronous adapters. Qualify chunk-size
+effects, allocations, copy volume and peak retained memory; distinguish
+bounded buffers from total source size and from pending producers.
+Then explore composition with L9 rendezvous, cancellation, and
+intra-Task generators when those are qualified. No new stream class
+hierarchy, flag, API adoption or implementation in this study.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
