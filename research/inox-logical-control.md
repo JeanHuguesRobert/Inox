@@ -610,6 +610,45 @@ generalization to scoped-resource wrappers and programmable finalizers
 only after the phase/target distinction is qualified. Syntax, flag
 representation and treatment of runtime modifiers remain open.
 
+#### Optional lexical bindings as a construction-context use case (2026-12-26)
+
+The Principal identifies optional lexical variable resolution as a
+possible future use of programmable definition construction, conditional
+on a genuine benefit. It is not a decision to replace dynamic scope or
+introduce static typing. Keep the existing dynamic lookup semantics.
+
+Perl is a useful comparison: [perlsub](https://perldoc.perl.org/perlsub)
+and [perlfaq7](https://perldoc.perl.org/perlfaq7) distinguish lexical
+`my` variables from dynamic temporary localization of package variables
+with `local`. Verified on Fracta2 with Perl: a subroutine reading a
+package variable initialized to 10 observes 20 under a caller's
+`local` binding, but 10 under a caller's distinct lexical `my`
+binding of 30. Verified in native Inox Fast: `to read-x $x .` called
+from verbs establishing `10 >x` and `20 >x` observes 10 and 20
+respectively. Inox currently searches the dynamic control chain.
+
+Lexical resolution selects the declaration at compilation, not a
+particular invocation's storage or a static value type. A construction
+context could record lexical declarations, nesting and resolved uses.
+When the exact physical offset relative to CSP is provable, a dedicated
+access instruction can avoid a name search entirely. A stable offset
+is not guaranteed by lexical scope alone: account for locals, calls,
+blocks, inlining, nonlocal exits and active cactus segments. Do not
+add a permanent frame register or stack indirection merely for this
+optional experiment. Escaping closures and references to other
+activations need a distinct lifetime/environment design; a compiler
+generated unique tag alone cannot generally identify the correct
+activation under recursion or reentry. The cactus dynamic parent
+link is not automatically a lexical environment.
+
+Study simple nonescaping locals within one activation first, only
+after the construction-context experiment. Compare against ordinary
+dynamic lookup and the separate guarded dynamic-cache idea, measuring
+total entry/access/exit cost and memory. Preserve dynamic lookup for
+implicit context, inherited task context and ordinary existing code.
+No new flag, syntax, storage layout or lexical feature is adopted
+by this note.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
