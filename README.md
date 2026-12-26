@@ -205,6 +205,41 @@ does not enumerate arbitrary macros. Test the reference source
 selection with `npm run test:feature-introspection` and the eight
 native combinations with `npm run test:native-experimental-features`.
 
+### Experimental definition construction (Cactus flag)
+
+With `INOX_EXPERIMENTAL_CACTUS_STACKS=1`, `inline` is immediate.
+Inside a definition it marks the definition under construction; after
+a definition it retains its previous meaning. For example:
+
+```forth
+to square inline dup * .
+```
+
+The immediate verb `recurse` compiles a direct call to the definition
+under construction, including during redefinition. An ordinary call
+by the same name still refers to its previous definition if one exists.
+Both calls are early-bound; later redefinitions do not retarget them.
+
+```forth
+to factorial
+  if: dup 1 <= then: { drop 1 } else: { dup 1 - recurse * };
+.
+```
+
+Nested blocks and user-defined immediate helpers contribute to the
+containing definition's pending properties and fixups. These are resolved
+at definition completion; no extra runtime instruction is emitted for
+`inline` itself. This first increment is definition-local, not yet the
+general nested semantic context mechanism. Without the existing cactus
+flag, `inline` retains its former behavior and `recurse` is absent.
+A true top-level `recurse` is an error; native CLI `-e` may implicitly
+wrap a source expression in a definition, where it instead denotes
+that definition.
+
+Qualification: `node scripts/test-construction-context.js <native-exe> 1`
+(flag enabled), or pass 0 for the ordinary engine. Included in the
+existing native feature matrix; no additional feature flag.
+
 ### Local work and experiment retirement (Principal clarification)
 
 Integration and publication are choices, not obligations for every

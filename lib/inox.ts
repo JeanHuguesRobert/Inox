@@ -19394,7 +19394,27 @@ primitive( "operator", primitive_operator );
  *  some tricky verbs that would be difficult to implement otherwise.
  */
 
+/*c{
+#if INOX_EXPERIMENTAL_CACTUS_STACKS
+// First construction context: pending definition properties and fixups.
+// Nested syntactic blocks share this definition-level state.
+static Value construction_flags = 0;
+static bool construction_self_fixup = false;
+#endif
+}*/
 function primitive_inline(){
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  if( eval_is_compiling() ){
+    construction_flags |= inline_verb_flag;
+    return;
+  }
+  if( the_last_defined_verb == 0 ){
+    FATAL( "inline: no completed definition" );
+    return;
+  }
+  #endif
+  }*/
   set_inline_verb_flag( the_last_defined_verb );
 }
 primitive( "inline", primitive_inline );
@@ -23262,6 +23282,12 @@ function eval_definition_begin(){
 
   parse_enter( parse_definition, "" );
   eval_is_parsing_a_new_verb = true;
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  construction_flags = 0;
+  construction_self_fixup = false;
+  #endif
+  }*/
   if( parse_codes == 0 ){
     parse_codes = stack_preallocate( 1000 );
   }
@@ -23333,7 +23359,11 @@ function eval_definition_end(){
 
   // About to store the definition in some never freed cells
   const verb_tag = tag( parse_new_verb_name );
+  //c/ #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  //c/ const bool bind_self = construction_self_fixup;
+  //c/ #else
   const bind_self = get_definition( verb_tag ) == 0;
+  //c/ #endif
   const len = stack_length( parse_codes );
   const def = stack_at( parse_codes, 0 );
   define_verb( verb_tag, def, len, false );
@@ -23353,6 +23383,14 @@ function eval_definition_end(){
       }
     }
   }
+
+  /*c{
+  #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  if( construction_flags != 0 )set_verb_flag( verb_tag, construction_flags );
+  construction_flags = 0;
+  construction_self_fixup = false;
+  #endif
+  }*/
 
   if( de ){
     const chk_def = get_definition( verb_tag );
@@ -23711,6 +23749,11 @@ function add_machine_code( code : Tag ){
   // Direct self-references are resolved once by eval_definition_end.
   // Other tag-based calls retain their dynamic resolution semantics.
   if( def == 0 ){
+    /*c{
+    #if INOX_EXPERIMENTAL_CACTUS_STACKS
+    if( code == tag( parse_new_verb_name ) )construction_self_fixup = true;
+    #endif
+    }*/
     set( the_tmp_cell, type_verb, code, 0 );
     stack_push( parse_codes, the_tmp_cell );
 
@@ -23767,6 +23810,21 @@ function add_machine_code( code : Tag ){
 
 }
 
+
+/*c{
+#if INOX_EXPERIMENTAL_CACTUS_STACKS
+static void primitive_recurse(){
+  if( !eval_is_compiling() || !tsome( parse_new_verb_name ) ){
+    FATAL( "recurse: expected a definition under construction" );
+    return;
+  }
+  add_debug_info();
+  set( the_tmp_cell, type_verb, tag( parse_new_verb_name ), 0 );
+  stack_push( parse_codes, the_tmp_cell );
+  construction_self_fixup = true;
+}
+#endif
+}*/
 
 function eval_do_machine_code( tag : Name ){
 
@@ -24728,10 +24786,9 @@ function primitive_eval(){
     //      that in hot recursive paths to avoid control-stack overflow.
     //
     //      Note: `again` is a JUMP, distinct from a self-call. A Forth-
-    //      style `recurse` verb (which is a CALL that compiles the
-    //      current definition's tag) is intentionally not added — the
-    //      fix above already lets the body reference the verb by name,
-    //      which is as readable as `recurse` with zero new vocabulary.
+    //      style `recurse` verb explicitly targets the definition under
+    //      construction (available in the cactus experiment); the ordinary
+    //      name still targets the previous version during redefinition.
     const is_self_recursion
     =  ! verb_exists( token_text )
     && eval_is_compiling()
@@ -26281,6 +26338,8 @@ static void init_globals(){
 
   #if INOX_EXPERIMENTAL_CACTUS_STACKS
     native_register_cactus_primitives();
+    set_verb_immediate_flag( tag("inline") );
+    immediate_primitive("recurse", primitive_recurse);
   #endif
   #if INOX_EXPERIMENTAL_PATH_CONTINUATIONS
     native_register_experimental_path_primitives();

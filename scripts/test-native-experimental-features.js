@@ -79,6 +79,9 @@ try{
       const introspection=run(process.execPath,[path.join(root,'scripts/test-feature-introspection.js'),exe,String(enabled),String(segmented)],{cwd:root});
       assert.match(introspection,/Feature introspection and source conditionals: 19\/19/);
       process.stdout.write(introspection);
+      const construction=run(process.execPath,[path.join(root,'scripts/test-construction-context.js'),exe,String(segmented)],{cwd:root});
+      assert.ok(construction.includes(segmented?'Construction context: 18/18':'Construction context: 5/5'));
+      process.stdout.write(construction);
       const l9={...env,INOX_WITH_L9:'1'};
       const call=code=>run(exe,['-e',code],{env:l9});
       assert.equal(call('to p if: /path.step verb.exist? then: { "1" out } else: { "0" out }; "|" out if: /path.method verb.exist? then: { "1" out } else: { "0" out }; . p'),enabled+'|'+enabled);

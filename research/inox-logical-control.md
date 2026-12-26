@@ -880,6 +880,49 @@ explicit code/intent dormancy and exact recovery procedure.
 No additional feature interface is implemented by this note. Resume
 inline/recurse construction context under the existing cactus flag.
 
+#### First construction-context experiment: inline and recurse (2026-12-26)
+
+Implemented the first bounded increment under the existing native
+`INOX_EXPERIMENTAL_CACTUS_STACKS` flag, not a new experiment flag.
+Two compiler-only fields represent pending definition flags and the
+presence of unresolved self calls. Reset on definition entry and
+completion. Nested syntactic blocks share this definition context.
+The existing definition completion pass resolves placeholder calls
+with the current name and zero address, including calls inside inline
+blocks. The experimental path scans only when a self fixup is pending;
+ordinary named calls in redefinitions continue to target the prior
+definition. No additional VM instruction or per-call indirection.
+
+`inline` is immediate under the flag; during construction it sets the
+pending flag, otherwise it marks the last completed definition as
+before. A user-defined immediate helper can invoke it through
+`/inline tag.run`. `recurse` emits a placeholder direct self-call and
+sets the fixup indicator. Explicit and implicit self calls preserve
+their early-bound address across later redefinitions. The ordinary
+TypeScript and flag-disabled native engine retain former behavior.
+
+Qualification: 18 cases per enabled native configuration, 5 per
+disabled configuration (92/92 across the eight native combinations),
+plus 5/5 in TypeScript. Cases include current/last definition targeting,
+reset, immediate mode, nested blocks, immediate helper, old/new mixed
+calls, multiple recursive fixups, inlining recursive words, conditional
+compilation, Cactus execution and invalid use outside a definition.
+The whole native feature matrix, including Fast previous-state contract,
+feature discovery, path continuations, physical cactus ownership and
+target generation, passed. Native CLI -e expressions without an explicit
+definition are wrapped in a generated verb: bare recurse there is a
+real recursion, not a valid test of top-level rejection. A source file
+and explicit top-level invocation were used for that rejection test.
+An unbounded recursive CLI probe timed out or exhausted the stack;
+no new CLI semantics or stack-growth behavior is claimed by this increment.
+
+No change to the run loop, stack layout, ordinary calls or runtime
+dispatch. No claim of measured speedup. Next: extract the smallest
+reusable construction context abstraction from a second boundary
+(e.g. branch fixup in a nested context), then an enclosing dialect
+finalization hook. Do not invent a separate macro system or add flags
+for each increment.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
