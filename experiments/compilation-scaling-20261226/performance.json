@@ -1,0 +1,530 @@
+{
+  "revision": "e5370c699c87077375208f4ea52dce42e09d6111",
+  "environment": "Fracta2 ARM64, taskset CPU 1, native GCC 13.3.0 -O3 (Fast: -DINOX_FAST); Node 26.13.1, Python 3.12.3, Lua 5.4.6 and Ruby 3.2.3 extracted from Ubuntu packages without installation; Ruby --disable-gems",
+  "measurement": "Wall clock for fresh CLI process, includes bootstrap, source read, parse/compilation, definitions registration and a single checked call. Reported increment subtracts median at zero definitions; five randomized interleaved samples per size/profile. Lazy/eager compiler strategies differ.",
+  "source_shape": "Distinct named functions increment argument by one. Invoke only last and require 42.",
+  "native_executable_sha256": {
+    "fast": "4ac425e943c0b570225f3efc2e29b74ef7ee324feab00bc8df45bac6aadb6a83",
+    "normal": "5c689d138d28733ea2eb241136492920f65f07decdef733979c87e9366d5c2c6"
+  },
+  "results": {
+    "Lua-5.4.6": {
+      "0": {
+        "bytes": 13,
+        "samples_ms": [
+          1.747,
+          1.742,
+          2.047,
+          1.932,
+          2.685
+        ],
+        "median_ms": 1.932,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 3421,
+        "samples_ms": [
+          2.123,
+          2.382,
+          2.533,
+          3.082,
+          2.31
+        ],
+        "median_ms": 2.382,
+        "increment_ms": 0.45
+      },
+      "1000": {
+        "bytes": 34021,
+        "samples_ms": [
+          4.226,
+          3.662,
+          3.987,
+          5.02,
+          3.706
+        ],
+        "median_ms": 3.987,
+        "increment_ms": 2.055
+      },
+      "5000": {
+        "bytes": 170021,
+        "samples_ms": [
+          12.506,
+          12.535,
+          12.797,
+          12.609,
+          12.691
+        ],
+        "median_ms": 12.609,
+        "increment_ms": 10.677
+      },
+      "10000": {
+        "bytes": 340021,
+        "samples_ms": [
+          25.244,
+          24.137,
+          25.485,
+          24.023,
+          24.006
+        ],
+        "median_ms": 24.137,
+        "increment_ms": 22.205
+      }
+    },
+    "Node-26.13.1": {
+      "0": {
+        "bytes": 27,
+        "samples_ms": [
+          34.806,
+          37.94,
+          36.34,
+          37.463,
+          38.714
+        ],
+        "median_ms": 37.463,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 3241,
+        "samples_ms": [
+          35.832,
+          36.616,
+          35.916,
+          34.08,
+          36.866
+        ],
+        "median_ms": 35.916,
+        "increment_ms": -1.547
+      },
+      "1000": {
+        "bytes": 32041,
+        "samples_ms": [
+          36.092,
+          38.821,
+          35.833,
+          38.335,
+          38.091
+        ],
+        "median_ms": 38.091,
+        "increment_ms": 0.628
+      },
+      "5000": {
+        "bytes": 160041,
+        "samples_ms": [
+          44.547,
+          45.397,
+          42.592,
+          43.944,
+          43.778
+        ],
+        "median_ms": 43.944,
+        "increment_ms": 6.481
+      },
+      "10000": {
+        "bytes": 320041,
+        "samples_ms": [
+          52.462,
+          54.766,
+          50.96,
+          52.034,
+          52.42
+        ],
+        "median_ms": 52.42,
+        "increment_ms": 14.957
+      }
+    },
+    "Python-3.12.3": {
+      "0": {
+        "bytes": 17,
+        "samples_ms": [
+          20.603,
+          21.54,
+          21.744,
+          21.306,
+          21.282
+        ],
+        "median_ms": 21.306,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 2625,
+        "samples_ms": [
+          22.668,
+          22.341,
+          25.63,
+          23.467,
+          23.431
+        ],
+        "median_ms": 23.431,
+        "increment_ms": 2.125
+      },
+      "1000": {
+        "bytes": 26025,
+        "samples_ms": [
+          36.264,
+          36.443,
+          38.54,
+          38.367,
+          37.435
+        ],
+        "median_ms": 37.435,
+        "increment_ms": 16.129
+      },
+      "5000": {
+        "bytes": 130025,
+        "samples_ms": [
+          104.227,
+          102.069,
+          109.499,
+          105.355,
+          104.505
+        ],
+        "median_ms": 104.505,
+        "increment_ms": 83.199
+      },
+      "10000": {
+        "bytes": 260025,
+        "samples_ms": [
+          184.493,
+          185.152,
+          189.769,
+          192.302,
+          191.154
+        ],
+        "median_ms": 189.769,
+        "increment_ms": 168.463
+      }
+    },
+    "Ruby-3.2.3": {
+      "0": {
+        "bytes": 9,
+        "samples_ms": [
+          9.731,
+          9.51,
+          10.344,
+          10.174,
+          10.287
+        ],
+        "median_ms": 10.174,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 2417,
+        "samples_ms": [
+          10.679,
+          11.843,
+          10.865,
+          11.169,
+          11.226
+        ],
+        "median_ms": 11.169,
+        "increment_ms": 0.995
+      },
+      "1000": {
+        "bytes": 24017,
+        "samples_ms": [
+          16.922,
+          16.734,
+          16.986,
+          17.48,
+          17.575
+        ],
+        "median_ms": 16.986,
+        "increment_ms": 6.812
+      },
+      "5000": {
+        "bytes": 120017,
+        "samples_ms": [
+          45.492,
+          46.526,
+          46.751,
+          47.368,
+          46.408
+        ],
+        "median_ms": 46.526,
+        "increment_ms": 36.352
+      },
+      "10000": {
+        "bytes": 240017,
+        "samples_ms": [
+          86.998,
+          84.461,
+          84.245,
+          86.277,
+          83.709
+        ],
+        "median_ms": 84.461,
+        "increment_ms": 74.287
+      }
+    },
+    "TS-minimal": {
+      "0": {
+        "bytes": 7,
+        "samples_ms": [
+          396.592,
+          342.212,
+          353.198,
+          380.918,
+          306.349
+        ],
+        "median_ms": 353.198,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 1614,
+        "samples_ms": [
+          374.447,
+          375.942,
+          446.926,
+          411.301,
+          358.803
+        ],
+        "median_ms": 375.942,
+        "increment_ms": 22.744
+      },
+      "1000": {
+        "bytes": 16014,
+        "samples_ms": [
+          863.225,
+          824.019,
+          875.006,
+          891.544,
+          886.469
+        ],
+        "median_ms": 875.006,
+        "increment_ms": 521.808
+      },
+      "5000": {
+        "bytes": 80014,
+        "samples_ms": [
+          6888.867,
+          6735.42,
+          6583.41,
+          6572.775,
+          6569.111
+        ],
+        "median_ms": 6583.41,
+        "increment_ms": 6230.212
+      }
+    },
+    "fast-L9": {
+      "0": {
+        "bytes": 7,
+        "samples_ms": [
+          210.542,
+          210.847,
+          219.669,
+          213.678,
+          222.212
+        ],
+        "median_ms": 213.678,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 1614,
+        "samples_ms": [
+          219.508,
+          219.581,
+          222.208,
+          225.939,
+          226.435
+        ],
+        "median_ms": 222.208,
+        "increment_ms": 8.53
+      },
+      "1000": {
+        "bytes": 16014,
+        "samples_ms": [
+          323.666,
+          322.438,
+          324.736,
+          327.974,
+          333.026
+        ],
+        "median_ms": 324.736,
+        "increment_ms": 111.058
+      },
+      "5000": {
+        "bytes": 80014,
+        "samples_ms": [
+          1262.507,
+          1259.65,
+          1265.358,
+          1274.535,
+          1287.371
+        ],
+        "median_ms": 1265.358,
+        "increment_ms": 1051.68
+      },
+      "10000": {
+        "bytes": 160014,
+        "samples_ms": [
+          3538.667,
+          3528.005,
+          3549.909,
+          3547.395,
+          3730.413
+        ],
+        "median_ms": 3547.395,
+        "increment_ms": 3333.717
+      }
+    },
+    "fast-minimal": {
+      "0": {
+        "bytes": 7,
+        "samples_ms": [
+          23.164,
+          23.133,
+          23.47,
+          23.394,
+          23.555
+        ],
+        "median_ms": 23.394,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 1614,
+        "samples_ms": [
+          27.168,
+          27.249,
+          27.137,
+          28.616,
+          27.051
+        ],
+        "median_ms": 27.168,
+        "increment_ms": 3.774
+      },
+      "1000": {
+        "bytes": 16014,
+        "samples_ms": [
+          82.486,
+          82.338,
+          82.263,
+          82.279,
+          81.638
+        ],
+        "median_ms": 82.279,
+        "increment_ms": 58.885
+      },
+      "5000": {
+        "bytes": 80014,
+        "samples_ms": [
+          899.259,
+          874.181,
+          910.027,
+          870.252,
+          869.923
+        ],
+        "median_ms": 874.181,
+        "increment_ms": 850.787
+      },
+      "10000": {
+        "bytes": 160014,
+        "samples_ms": [
+          3113.63,
+          3104.716,
+          3123.23,
+          3081.921,
+          3091.052
+        ],
+        "median_ms": 3104.716,
+        "increment_ms": 3081.322
+      }
+    },
+    "normal-minimal": {
+      "0": {
+        "bytes": 7,
+        "samples_ms": [
+          39.85,
+          35.36,
+          35.212,
+          35.077,
+          35.195
+        ],
+        "median_ms": 35.212,
+        "increment_ms": 0.0
+      },
+      "100": {
+        "bytes": 1614,
+        "samples_ms": [
+          39.863,
+          40.841,
+          39.704,
+          56.736,
+          39.855
+        ],
+        "median_ms": 39.863,
+        "increment_ms": 4.651
+      },
+      "1000": {
+        "bytes": 16014,
+        "samples_ms": [
+          109.804,
+          102.55,
+          103.505,
+          109.536,
+          103.284
+        ],
+        "median_ms": 103.505,
+        "increment_ms": 68.293
+      },
+      "5000": {
+        "bytes": 80014,
+        "samples_ms": [],
+        "error": {
+          "status": -6,
+          "stdout": "cli-stdlib.nox (basic old-school) loaded",
+          "stderr": "Inox native arena: invalid cell address\n"
+        }
+      },
+      "10000": {
+        "bytes": 160014,
+        "samples_ms": [],
+        "error": {
+          "status": -6,
+          "stdout": "cli-stdlib.nox (basic old-school) loaded",
+          "stderr": "Inox native arena: invalid cell address\n"
+        }
+      }
+    },
+    "same-name": {
+      "1000": {
+        "samples_ms": [
+          54.332,
+          55.526,
+          55.059,
+          54.903,
+          54.871
+        ],
+        "median_ms": 54.903
+      },
+      "5000": {
+        "samples_ms": [
+          176.809,
+          173.96,
+          173.321,
+          172.804,
+          173.558
+        ],
+        "median_ms": 173.558
+      },
+      "10000": {
+        "samples_ms": [
+          323.252,
+          324.019,
+          322.881,
+          322.367,
+          321.943
+        ],
+        "median_ms": 322.881
+      }
+    }
+  },
+  "same_name_probe": "Identical Inox source except all definitions reuse one name; last called once, same native Fast profile, five samples.",
+  "normal_additional_probes": {
+    "2000": "pass",
+    "3000": "pass",
+    "4000": "SIGABRT: Inox native arena: invalid cell address"
+  },
+  "limitations": "TS-L9 campaign did not return a complete result; omitted. Native Normal failure at 4000+ is not yet diagnosed. The timing comparison is synthetic, not a pure compiler phase profile. No runtime change or optimization was attempted.",
+  "interpretation": "Near-quadratic growth with distinct names versus approximately linear growth with one reused name is consistent with linear symbol_lookup in lib/inox.ts; not a precise attribution of all costs."
+}
