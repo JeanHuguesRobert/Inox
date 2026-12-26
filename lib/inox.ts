@@ -23180,9 +23180,10 @@ function eval_definition_end(){
   }
 
   if( de ){
-    const chk_def = definition_by_name( parse_new_verb_name );
-    //  Check that there is a final return.
-    de&&mand_eq( value_of( chk_def + len * ONE ), 0 );
+    const chk_def = get_definition( verb_tag );
+    // Inox #42: len includes the final return. Check the last allocated
+    // Cell, not the one-past-end address (which may be unmapped).
+    de&&mand_empty_cell( chk_def + (len - 1) * ONE );
   }
 
   stack_clear( parse_codes );

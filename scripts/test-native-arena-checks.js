@@ -47,6 +47,13 @@ try{
 #endif
 `;
   fs.writeFileSync(source,original.replace(marker,marker+probe));
+  // The compiler's final-return diagnostic formerly inspected the Cell
+  // immediately after each definition. A large source crosses an arena
+  // page boundary and reproduced the failure on Linux ARM64 in Normal.
+  const largeSource=path.join(tmp,'large-definitions.nox');
+  fs.writeFileSync(largeSource,Array.from({length:10000},(_,i)=>
+    'to f'+String(i).padStart(5,'0')+' 1 + .'
+  ).join('\n')+'\n41 f09999 out\n');
   for(const mode of ['normal','fast']){
     const exe=path.join(tmp,mode);
     const flags=['-std=c++17','-O2',...(mode==='fast'?['-DINOX_FAST']:[])];
@@ -57,6 +64,9 @@ try{
     assert.equal(body.includes('invalid cell address'),mode==='normal');
     success(run(process.env.CXX||'g++',[...flags,source,'-o',exe]));
     assert.match(success(run(exe,['-e','arena-valid'])),/PASS valid allocation and growth/);
+    assert.equal(success(run(exe,[largeSource])),
+      'cli-stdlib.nox (basic old-school) loaded42',
+      mode+': compile 10000 distinct definitions and call last');
     const failures=[['arena-negative-allocation','allocation exceeds arena'],['arena-excess-growth','capacity exhausted']];
     if(mode==='normal')failures.push(['arena-negative-address','invalid cell address'],['arena-end-address','invalid cell address']);
     for(const [test,message] of failures){
