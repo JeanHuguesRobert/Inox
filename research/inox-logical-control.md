@@ -477,6 +477,80 @@ Keep the flag off by default; further qualification,
 especially suspension and interaction with the borrowed data-stack
 protocol, is required before any adoption.
 
+#### Resource anticipation at activation boundaries (2026-12-26)
+
+The Principal observes that development should anticipate its resource
+requirements, particularly unusually large ones: this is ordinary
+complexity analysis, applicable to both memory and CPU. Do not equate
+dynamic typing or dynamic binding with an inability to predict resource
+needs. Preserve the fast ordinary path. Anticipation may use the
+developer's knowledge of the algorithm and actual invocation arguments,
+without imposing whole-program static analysis or a check per primitive.
+
+Existing Inox early binding and retained previous definitions already
+permit an opt-in reservation wrapper without a new VM instruction:
+
+```forth
+to work >n $n 2 * .
+to work 2000 { work } control-stack.with .
+21 work out
+```
+
+Tested in the native Fast cactus build: result 42. A wrapper around
+non-tail recursion of depth 500 restores the original control-stack
+base; an exception crossing the wrapper is caught outside and likewise
+restores the original base. The original implementation can still be
+called through a previously compiled alias. A parameter-dependent
+reservation also works:
+
+```forth
+to descend >n
+  if: ( $n > 0 ) then: { $n 1 - descend $n drop };
+.
+to descend
+  dup 12 * 32 + { descend } control-stack.with
+.
+```
+
+Tested for nonnegative depths 0, 100 and 500. The factor and margin
+are illustrative reservations for this implementation, not a proven
+bound or general recursion formula. A future defining modifier (e.g.
+`2000 control-spare`) could synthesize such a wrapper around the
+previous definition; this syntax has not been adopted or implemented.
+Prefer the wrapper over a new mandatory test in call/defer/return.
+
+Separate peak live control-stack Cells, data-stack Cells and dynamic
+memory from cumulative CPU work and the maximum uninterrupted
+cooperative work interval. Resource estimates can be functions of
+input size or other runtime observations; a reservation, an estimate,
+an observed consumption and an enforced budget are distinct things.
+Peak live storage can be reused after return, whereas already executed
+CPU work cannot. Sequential peaks usually compose by maximum (plus
+retained live state), cumulative work by sum; recursive/concurrent
+branches need their own lifetime and complexity accounting.
+
+Existing mechanisms are complementary: native reference
+`reserve-control-stack` / `reserve-data-stack`, scoped cactus
+`control-stack.with`, native `now` and optional instrumented
+`instructions` count, JavascriptInox instruction credits and slices,
+and cooperative L9 scheduling. L9 `with-timeout` cannot preempt a
+non-yielding computation. The proposed micro-runtime instruction
+budget is a distinct contract, not already implemented in the
+reference C++ dispatch. CPU estimates can inform admission, batching
+and explicit cooperative checkpoints. Enforce a hard budget only
+through an actual qualified metering or bounded execution mechanism;
+an estimate or a declared complexity is not enforcement. Instruction
+counts also do not bound the elapsed time of every native primitive
+or external call.
+
+Next design study: simple programmable resource declarations attached
+to selected activations, the relationship to scoped reservations,
+and when a CPU-intensive computation should explicitly yield or
+divide its work. Keep metering optional where the execution contract
+permits, and reuse existing budget/slice contracts where it does not.
+No new flag, syntax, mandatory metadata or scheduler behavior is
+introduced by this study.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
