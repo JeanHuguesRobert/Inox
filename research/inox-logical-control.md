@@ -923,6 +923,49 @@ reusable construction context abstraction from a second boundary
 finalization hook. Do not invent a separate macro system or add flags
 for each increment.
 
+#### Smalltalk lessons before branch lowering (2026-12-26)
+
+At the Principal's request, study Smalltalk before extending the first
+construction-context increment to alternatives. The [Smalltalk-80 Blue
+Book, chapter 26](https://rmod-files.lille.inria.fr/FreeBooks/BlueBookHughes/Blue%20Book%20Chapter%2026.html)
+documents the lowering of ordinary Boolean control messages and block
+iteration into relative jumps. This avoids ordinary message dispatch
+and block activation in the recognized cases, but creates a semantic
+distinction between specially compiled and dynamically sent selectors.
+
+[Clément Béra's Opal compilation context (2013)](https://clementbera.wordpress.com/2013/05/28/modular-compilation-with-opal/)
+is especially relevant: per-class compiler settings and per-method
+pragmas can disable individual inlining families (e.g. optInlineIf,
+optInlineWhile); the context also selects compilation stages. The
+[2020 Pharo compiler extension example](https://cinnabar.fr/posts/2020-03-16-extending-pharo-compiler.html)
+demonstrates AST plugins for compile-time conditionals and the need
+to preserve scope information when extracting a block. Renggli's
+[Helvetia and Language Boxes](https://www.lukas-renggli.ch/blog/phd-defense/)
+extend the idea to scoped language changes and shared tools.
+
+[Chambers, Ungar and Lee, Self (1989)](https://bibliography.selflanguage.org/implementation.html)
+provide a complementary model: avoid hard-wired control selectors by
+specialization and inlining, invalidate dependent compiled methods on
+program changes, and reconstruct inlined frames for debugging.
+Inox does not currently need to reproduce Self's speculative runtime
+optimization or invalidation machinery: its ordinary compiled calls
+already deliberately preserve the selected definition's address.
+Explicit dynamic lookup and message dispatch are different contracts.
+
+Candidate next increment: distinguish the actual bound control
+implementation from its spelling; allow a compilation context to
+select or decline lowering of that implementation. Recognize only
+literal blocks with proven equivalent execution/cleanup behavior;
+preserve the ordinary block path when a block is supplied dynamically
+or the proof is unavailable. Test redefinition before/after compilation,
+nested alternatives, nonlocal returns, local scope, finalizers and
+control-stack observations; compare emitted Cells and real timings.
+Do not assume that eliminating a block frame is unobservable. A local
+compilation option is not a new engine feature flag. Prefer a small
+experiment on a known early-bound primitive over a parser special
+case for the token spelling or a premature general optimizer.
+No implementation or new flag in this study.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
