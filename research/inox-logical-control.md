@@ -1125,6 +1125,66 @@ Ordinary arithmetic and named-local spot checks versus 3da1ac6:
 two workloads; no universal guarantee. The code remains experimental
 on canonical master. No deployment.
 
+#### Source transclusion and familiar preprocessor forms (2026-12-26)
+
+The Principal asks to explore transclusion and familiar C-preprocessor
+spellings where useful, in the context of the flexible uppercase style
+convention (see [naming conventions](naming-conventions.md)). Do not
+adopt a second preprocessor or assume C macro semantics.
+
+Related work: [GCC include operation](https://gcc.gnu.org/onlinedocs/cpp/Include-Operation.html)
+inserts a file's tokens into the surrounding compilation, including
+fragments of statements; [line control](https://gcc.gnu.org/onlinedocs/cpp/Line-Control.html)
+retains source locations. [Forth INCLUDED](https://forth-standard.org/standard/file/INCLUDED)
+saves the input-source specification, processes a new source, then
+restores the parent. [Rust include!](https://doc.rust-lang.org/std/macro.include.html)
+parses an expression or item in the surrounding context, with explicit
+unhygienic semantics. [Noweb](https://www.cs.tufts.edu/~nr/noweb/)
+supports named code fragments and source line mappings. [Ted Nelson's
+transclusion](https://www.cni.org/resources/historical-resources/technological-strategies-for-protecting-intellectual-property-in-the-networked-multimedia-environment/a-publishing-and-royalty-model-for-networked-documents)
+adds identity and a link back to the original context. Inox can combine
+source inclusion with provenance without implementing Xanadu.
+
+Current Inox: primitive_eval restarts the singleton tokenizer, resets
+dialect/position, allocates a fresh parse_stack, and frees construction
+storage at EOF. It is not a nested source-inclusion mechanism. The
+historical source word is registered only in TypeScript and eval_file
+starts an independent processor evaluation. tokenizer_restart already
+has a TODO for stacking state. import-dialect imports aliases, not
+source. debug_info_file/line/column are existing provenance facilities.
+The tokenizer already substitutes simple dialect aliases before special
+form handling. A scratch native Fast probe (existing cactus executable)
+defined an immediate mark that emits 42, then
+`"#include" "mark" alias` or `"INCLUDE" "mark" alias`;
+both spellings emitted 42 in a definition. Without the alias,
+`#include` is the ordinary tag include. This demonstrates feasibility
+of presentation aliases, not implementation of inclusion.
+
+Candidate minimum: push a new input source, retaining its identity,
+location and parent tokenizer continuation, while continuing the same
+evaluation loop and parse/construction context. On nested EOF restore
+the parent input, not finalize the current definition. Preserve
+lookahead, source coordinates, dialect and lexical boundary behavior.
+Change source only at token boundaries initially; do not allow partial
+tokens/comments to straddle source boundaries. Keep source frames
+distinct from parse and semantic construction frames. Resolve relative
+local paths against the including source, detect active-source cycles
+and test missing sources and nested conditionals. A skipped compile-if
+branch must not open its includes. Reuse existing file reading and
+debug metadata; no checks on each ordinary runtime instruction.
+
+Then implement one immediate INCLUDE operation with an explicit
+source reference; C-like #include spelling is a possible dialect alias,
+not a new global keyword. Test both top-level complete files and
+fragments inside a definition; retain current local/branch/fixup
+context and restore origin on return. A first version should use local
+files; named fragments, explicit text ranges, immutable Git references
+and richer build receipts can follow only as useful. Distinguish source
+reference, resolved bytes/revision, and compiled result: later changes
+to source affect subsequent compilation, not automatically existing
+early-bound code. No network resolution, macro substitution engine,
+new flag, implementation or adopted directive syntax in this study.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and

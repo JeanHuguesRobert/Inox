@@ -102,12 +102,13 @@ These are read aloud naturally: `even?` is *"even-question"*, `name!` is
 *"name-bang"*, `tell-to/` is *"tell-to-of"*. The suffixes are documented
 in the spec; this table is the short reference.
 
-## Candidate convention: visible construction, ordinary application style (2026-12-26)
+## Flexible convention: visible construction, ordinary application style (2026-12-26)
 
-The Principal welcomes uppercase construction words, primarily in
-genuinely low-level source, but prefers lowercase in ordinary applications.
-Explore this as a style convention, not a syntax rule or adopted naming
-requirement. Distinguish the level at which a reader needs to reason
+The Principal adopts a flexible, conventional reservation of uppercase
+words for genuinely low-level programming and directive/macro-like uses,
+subject to exceptions and refinement through actual use. Lowercase remains
+preferred in ordinary applications. This is a style convention, not a
+syntax rule or a mandatory renaming requirement. Distinguish the level at which a reader needs to reason
 about code construction from the implementation phase of a word.
 Uppercase can make explicit emission, fixup and other compiler-level
 operations visible in bootstrap, dialect or deliberately low-level code.
@@ -129,7 +130,7 @@ Do not introduce a second vocabulary globally just to capitalize names;
 use existing dialect/local vocabulary mechanisms if a concrete use
 justifies aliases. Preserve existing naming and public APIs while
 evaluating real examples. No code change or case-sensitivity change
-is implied by this working hypothesis.
+is implied by this convention.
 
 ## Design influences
 
