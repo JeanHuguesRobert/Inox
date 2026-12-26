@@ -73,6 +73,9 @@ try{
       const flags=['-std=c++17','-O2',...(mode==='fast'?['-DINOX_FAST']:[]),...(enabled?['-DINOX_EXPERIMENTAL_PATH_CONTINUATIONS=1']:[]),...(segmented?['-DINOX_EXPERIMENTAL_CACTUS_STACKS=1']:[])];
       run(compiler,[...flags,source,'-o',exe]);
       assert.equal(run(exe,['--features']),`mode=${mode}\nexperimental.path-continuations=${enabled}\nexperimental.cactus-stacks=${segmented}\n`);
+      const modeContract=run(process.execPath,[path.join(root,'scripts/test-fast-mode.js'),exe,mode==='fast'?'static':'dynamic'],{cwd:root});
+      assert.match(modeContract,/Fast mode previous-state contract: 10\/10/);
+      process.stdout.write(modeContract);
       const introspection=run(process.execPath,[path.join(root,'scripts/test-feature-introspection.js'),exe,String(enabled),String(segmented)],{cwd:root});
       assert.match(introspection,/Feature introspection and source conditionals: 19\/19/);
       process.stdout.write(introspection);

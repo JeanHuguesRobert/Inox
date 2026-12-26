@@ -12315,16 +12315,20 @@ primitive( "log", primitive_log );
 
 const tag_is_fast = tag( "fast?" );
 
+function is_fast_mode() : boolean {
+  return ! ( de || check_de );
+}
+
 function primitive_set_fast(){
   // ToDo: per actor?
   check_de&&mand_boolean( TOS );
-  const was_turbo = de;
+  const was_fast = is_fast_mode();
   if( value_of( TOS ) ){
     no_debug_at_all();
   }else{
     normal_debug();
   }
-  set_value( TOS, was_turbo ? 1 : 0 );
+  set_boolean_cell( TOS, was_fast ? 1 : 0 );
   set_tos_name( tag_is_fast );
 }
 primitive( "fast!", primitive_set_fast );
@@ -12335,7 +12339,7 @@ primitive( "fast!", primitive_set_fast );
  */
 
 function primitive_is_fast(){
-  push_boolean( de || check_de ? false : true );
+  push_boolean( is_fast_mode() );
   set_tos_name( tag_is_fast );
 }
 primitive( "fast?", primitive_is_fast );

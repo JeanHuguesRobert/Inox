@@ -811,6 +811,75 @@ the dynamic catalogue or a change to the `fast!` contract. The
 immediate next construction-context increment remains inline/recurse
 under the existing cactus flag.
 
+#### FixBugsFirst: previous Fast state and related feature practices (2026-12-26)
+
+Corrected `fast!` to return the previous effective Fast state, using the
+same `is_fast_mode()` predicate as `fast?`: neither de nor check_de is
+active. This returns a named boolean, not the inverted de bit or the
+requested new state. Static Fast remains true even on an off request.
+No new flag, change of scheduling scope, or runtime-dispatch check.
+Existing source usages were inspected; no production Inox code depends
+on the erroneous return. Regression first reproduced (0|1|1|0|0
+instead of 0|0|1|1|0); the focused suite passes 10/10 each for
+TypeScript, C++ Normal/dynamic Fast, C++ static Fast, covering both
+minimal and L9 bootstrap. Feature introspection passes 19/19 in each
+of these three engines; target generation passes. The full eight-way
+matrix is not rerun in this narrow correction, but now includes the
+new Fast contract suite for future qualification.
+
+**Related work and practical convergence.**
+
+- [Pete Hodgson, Feature Toggles](https://martinfowler.com/articles/feature-toggles.html)
+  (2017): release, experiment, operations and permission toggles
+  have different longevity and dynamism. Avoid permanent toggle debt;
+  separate the decision from the code that uses it.
+- [Trunk Based Development, Feature flags](https://trunkbaseddevelopment.com/feature-flags/):
+  build-time, startup and runtime selection on one trunk, CI over
+  meaningful permutations, retire temporary flags. Close match for
+  Super Agile's shared mainline, separate activation and qualification.
+- [Erlang EEP 60](https://www.erlang.org/eeps/eep-0060) and
+  [erl_features](https://www.erlang.org/doc/apps/stdlib/erl_features.html):
+  since OTP 25, selectable language features; known, configurable,
+  enabled, per-feature information and features used by a module.
+  Lifecycle statuses experimental, approved, permanent, rejected.
+  Enabled runtime set is fixed at startup; module/compiler selection
+  is separate. This is especially relevant to Inox's language-level
+  experiments and explicit effective-state/mutability distinction.
+- [Forth conditional compilation](https://forth-standard.org/standard/tools/BracketTHEN):
+  nested [IF]/[ELSE]/[THEN] skip source at compile time. Close
+  semantic analogue of Inox compile-if/compile-else/compile-end.
+- [Rust Cargo features](https://doc.rust-lang.org/stable/cargo/reference/features.html)
+  and [conditional compilation](https://doc.rust-lang.org/reference/conditional-compilation.html):
+  build-time configuration predicates; cfg excludes code, cfg! yields
+  a boolean. Useful distinction between exclusion and querying.
+- [SQLite compile-time options](https://www.sqlite.org/compile.html)
+  and [PRAGMA compile_options](https://sqlite.org/pragma.html#pragma_compile_options):
+  compiled configuration introspectable through the target language.
+- [OpenFeature](https://openfeature.dev/specification/sections/flag-evaluation/):
+  standard application-facing evaluation and provider interfaces,
+  typed flags, metadata and defaults; useful vocabulary, not a need
+  for a distributed flag service in the VM.
+- [Feature Toggles as Code](https://doi.org/10.1016/j.infsof.2021.106813)
+  (2022), empirical study of 80 repositories: self-descriptive flags,
+  sparing use, avoid duplication, remove them completely.
+  [On the Removal of Feature Toggles](https://suhaib.ca/publication/2021-02-Hoyos-EMSE)
+  (2021) likewise documents the maintenance/lifetime problem.
+
+Implication: these techniques are established and complementary.
+Our integration of the build, source-compilation and live engine
+levels should reuse their useful distinctions. In particular consider
+one descriptor per flag with effective value, ability and phase of
+change (build/startup/compile/runtime), and lifecycle as distinct
+properties, not an obligatory runtime boolean slot. Preserve
+compile-time constants and ordinary fast paths; do not install a
+distributed feature service merely to query local engine properties.
+Temporary flags belong to existing owner packets; permanent modes
+such as diagnostics are not disposable release toggles. Keep our
+explicit code/intent dormancy and exact recovery procedure.
+
+No additional feature interface is implemented by this note. Resume
+inline/recurse construction context under the existing cactus flag.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
