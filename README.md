@@ -240,6 +240,15 @@ Qualification: `node scripts/test-construction-context.js <native-exe> 1`
 (flag enabled), or pass 0 for the ordinary engine. Included in the
 existing native feature matrix; no additional feature flag.
 
+All four existing public definition markers, `inline`, `immediate`,
+`operator` and `hidden`, now share the same construction-marking
+operation under the Cactus flag. For example, `to macro immediate
+42 literal .` or `to plus2 operator + .`. The suffix form remains
+available. `hidden` still marks only metadata; hiding from lookup
+is not implemented. The internal no-inline flag is not yet a public
+directive. Existing `immediate!` remains an ordinary deferred
+operation, explicitly invoking the immediate word when run.
+
 ### Explicit branch construction (Cactus flag)
 
 The experimental compiler supplies two operations for forward relative

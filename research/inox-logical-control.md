@@ -1041,6 +1041,43 @@ expected code. No production effect. Next: factor only the common
 construction operations demonstrated by these two increments,
 and consider explicit backward destinations before new syntax.
 
+#### Common construction markers and branch timing (2026-12-26)
+
+At the Principal's request, measure the explicit alternative at
+2d80c88 before extending its construction machinery. Same native
+Fast Cactus-enabled engine, ARM64 CPU 1, GCC -O2, six randomized
+pairs of two-million-iteration loops per condition; results
+checked. Medians in ns/iteration, blocks versus flat: always true
+191.50 versus 176.25 (-7.96%); always false 190.00 versus 174.75
+(-8.03%); alternating 205.75 versus 193.75 (-5.83%).
+Full loop including condition and counter, not isolated branch cost;
+compilation and output excluded. Raw observations and reproducible
+harness in experiments/branch-construction-20261226/.
+
+Extend immediate and operator, and the existing hidden metadata
+setter, to the same explicit pending-flag operation as inline.
+All four words are immediate under the existing cactus flag.
+Inside a definition they mark its construction, outside they mark
+the last completed definition. Existing immediate! must defer the
+action explicitly (/immediate tag.run), preserving its ordinary
+non-immediate behavior, including the Forth dialect. No new flag,
+runtime dispatch or data representation. This factors existing
+functionality rather than introducing a general optimizer.
+Hidden lookup remains unimplemented; only the header bit changes.
+No-inline is a candidate public directive, not implemented here;
+block, primitive and dynamic flags describe internal representation.
+
+Final targeted tests: construction context 31/31 each in native
+Fast (cactus only) and Normal (both experiments), 10/10 each in
+native Fast without experiments and TypeScript. Existing explicit
+branch suite passes in those native materializations (29/29 on,
+3/3 off); feature introspection, Fast contract, combined cactus/path
+tests and target generation pass in the selected configurations.
+Full eight-way matrix not rerun. Actual Forth source-file probe
+passes (an initial CLI -e expression is not suitable for that
+dialect-switching source). Existing behavior outside the experiment
+is unchanged. No deployment.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and

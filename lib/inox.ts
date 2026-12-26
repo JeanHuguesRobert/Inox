@@ -19353,12 +19353,41 @@ function primitive_last_verb(){
 primitive( "last-verb", primitive_last_verb );
 
 
+/*c{
+#if INOX_EXPERIMENTAL_CACTUS_STACKS
+// First construction context: pending definition properties and fixups.
+// Nested syntactic blocks share this definition-level state.
+static Value construction_flags = 0;
+static bool construction_self_fixup = false;
+static Area construction_branch_origins = 0;
+#endif
+}*/
+/*c{
+#if INOX_EXPERIMENTAL_CACTUS_STACKS
+// Shared operation for explicit definition properties.
+static void construction_mark_flag( Value flag ){
+  if( eval_is_compiling() ){
+    construction_flags |= flag;
+    return;
+  }
+  if( the_last_defined_verb == 0 ){
+    FATAL( "no completed definition to mark" );
+    return;
+  }
+  set_verb_flag( the_last_defined_verb, flag );
+}
+#endif
+}*/
 /*
  *  immediate - make the last defined verb immediate
  */
 
 function primitive_immediate(){
+  //c/ #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  //c/ construction_mark_flag( immediate_verb_flag );
+  //c/ #else
   set_verb_immediate_flag( the_last_defined_verb );
+  //c/ #endif
 }
 primitive( "immediate", primitive_immediate );
 
@@ -19369,7 +19398,11 @@ primitive( "immediate", primitive_immediate );
  */
 
 function primitive_hidden(){
+  //c/ #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  //c/ construction_mark_flag( hidden_verb_flag );
+  //c/ #else
   set_verb_hidden_flag( the_last_defined_verb );
+  //c/ #endif
 }
 primitive( "hidden", primitive_hidden );
 
@@ -19381,7 +19414,11 @@ primitive( "hidden", primitive_hidden );
  */
 
 function primitive_operator(){
+  //c/ #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  //c/ construction_mark_flag( operator_verb_flag );
+  //c/ #else
   set_verb_operator_flag( the_last_defined_verb );
+  //c/ #endif
 }
 primitive( "operator", primitive_operator );
 
@@ -19394,29 +19431,12 @@ primitive( "operator", primitive_operator );
  *  some tricky verbs that would be difficult to implement otherwise.
  */
 
-/*c{
-#if INOX_EXPERIMENTAL_CACTUS_STACKS
-// First construction context: pending definition properties and fixups.
-// Nested syntactic blocks share this definition-level state.
-static Value construction_flags = 0;
-static bool construction_self_fixup = false;
-static Area construction_branch_origins = 0;
-#endif
-}*/
 function primitive_inline(){
-  /*c{
-  #if INOX_EXPERIMENTAL_CACTUS_STACKS
-  if( eval_is_compiling() ){
-    construction_flags |= inline_verb_flag;
-    return;
-  }
-  if( the_last_defined_verb == 0 ){
-    FATAL( "inline: no completed definition" );
-    return;
-  }
-  #endif
-  }*/
+  //c/ #if INOX_EXPERIMENTAL_CACTUS_STACKS
+  //c/ construction_mark_flag( inline_verb_flag );
+  //c/ #else
   set_inline_verb_flag( the_last_defined_verb );
+  //c/ #endif
 }
 primitive( "inline", primitive_inline );
 
@@ -26425,6 +26445,9 @@ static void init_globals(){
   #if INOX_EXPERIMENTAL_CACTUS_STACKS
     native_register_cactus_primitives();
     set_verb_immediate_flag( tag("inline") );
+    set_verb_immediate_flag( tag("immediate") );
+    set_verb_immediate_flag( tag("operator") );
+    set_verb_immediate_flag( tag("hidden") );
     immediate_primitive("recurse", primitive_recurse);
     construction_jump_tag = primitive("branch.jump", primitive_construction_jump);
     construction_unless_tag = primitive("branch.unless", primitive_construction_unless);

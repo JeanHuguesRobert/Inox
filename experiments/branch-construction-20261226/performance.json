@@ -1,0 +1,86 @@
+{
+  "engine": "native Fast, Cactus enabled",
+  "cpu": 1,
+  "iterations": 2000000,
+  "rounds": 6,
+  "seed": 261226,
+  "timing": "Inox now (integer milliseconds), after compile, excluding output",
+  "cases": {
+    "always_true": {
+      "condition": "ii 0 >",
+      "expected": 2000000,
+      "blocks_ms": [
+        454,
+        382,
+        383,
+        457,
+        380,
+        383
+      ],
+      "direct_ms": [
+        374,
+        351,
+        375,
+        352,
+        352,
+        353
+      ],
+      "blocks_median_ns": 191.5,
+      "direct_median_ns": 176.25,
+      "time_reduction_percent": 7.9634464751958225,
+      "speed_ratio": 1.0865248226950355
+    },
+    "always_false": {
+      "condition": "ii 0 <",
+      "expected": 4000000,
+      "blocks_ms": [
+        395,
+        379,
+        380,
+        380,
+        381,
+        380
+      ],
+      "direct_ms": [
+        349,
+        350,
+        348,
+        348,
+        350,
+        350
+      ],
+      "blocks_median_ns": 190.0,
+      "direct_median_ns": 174.75,
+      "time_reduction_percent": 8.026315789473685,
+      "speed_ratio": 1.0872675250357653
+    },
+    "alternating": {
+      "condition": "ii 2 % 0 =",
+      "expected": 3000000,
+      "blocks_ms": [
+        411,
+        411,
+        411,
+        414,
+        412,
+        412
+      ],
+      "direct_ms": [
+        386,
+        415,
+        385,
+        390,
+        388,
+        387
+      ],
+      "blocks_median_ns": 205.75,
+      "direct_median_ns": 193.75,
+      "time_reduction_percent": 5.832320777642771,
+      "speed_ratio": 1.0619354838709678
+    }
+  },
+  "source_revision": "2d80c88115780558eea8d569a4d80a53a1cf9896",
+  "compiler": "GCC 13.3.0, -std=c++17 -O2 -DINOX_FAST -DINOX_EXPERIMENTAL_CACTUS_STACKS=1",
+  "architecture": "aarch64",
+  "host": "Fracta2"
+}

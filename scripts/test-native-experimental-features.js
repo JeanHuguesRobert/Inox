@@ -84,7 +84,7 @@ try{
       assert.match(introspection,/Feature introspection and source conditionals: 19\/19/);
       process.stdout.write(introspection);
       const construction=run(process.execPath,[path.join(root,'scripts/test-construction-context.js'),exe,String(segmented)],{cwd:root});
-      assert.ok(construction.includes(segmented?'Construction context: 18/18':'Construction context: 5/5'));
+      assert.ok(construction.includes(segmented?'Construction context: 31/31':'Construction context: 10/10'));
       process.stdout.write(construction);
       const branches=run(process.execPath,[path.join(root,'scripts/test-branch-construction.js'),exe,String(segmented)],{cwd:root});
       assert.ok(branches.includes(segmented?'Branch construction: 29/29':'Branch construction: 3/3'));

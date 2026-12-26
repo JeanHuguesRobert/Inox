@@ -11,7 +11,12 @@ to while  while-1 while-2 while-3. inline
 to until  while-1 while-2 until-3. inline
 bootstrap/debug-info-file!
 
-to immediate!  immediate
+/experimental.cactus-stacks feature? compile-if
+~~ Explicitly defer the immediate word when building its ordinary alias.
+to immediate! /immediate tag.run .
+compile-else
+to immediate! immediate .
+compile-end
 
 ~~ Some synonyms, shorter than the original name
 to forget              forget-control
