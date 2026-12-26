@@ -1323,6 +1323,40 @@ Then explore composition with L9 rendezvous, cancellation, and
 intra-Task generators when those are qualified. No new stream class
 hierarchy, flag, API adoption or implementation in this study.
 
+#### The Stack as a privileged abstraction of Inox (2026-12-26)
+
+The Principal observes that stacks occupy a position in Inox comparable
+to lists in Lisp, and considers stacks more frequently useful in
+practice, while recognizing that either can represent the other.
+This is a design preference, not a claim of greater computational
+expressiveness or a requirement to replace all collections.
+
+A stack makes the active frontier, nesting, accumulation and restoration
+particularly direct. Contexts of execution, construction, source
+reading, immediate evaluation and dialect selection can all use stack
+discipline where appropriate. A depth counter is sufficient when
+individual frames carry no distinct state; deferred actions may justify
+materializing frames. The return trampoline already demonstrates that
+an Inox collection may be used directly as an execution stack.
+
+Study context entry, normal continuation, finalization before restoration,
+restoration, and continuation after restoration. Exceptional unwind
+must preserve cleanup obligations but must not blindly execute normal
+success continuations. Suspension is distinct from closing. Deferred
+source inclusion requested within immediate evaluation is a concrete
+candidate for a post-restoration continuation. Prefer postfix
+construction (`{| "square.nox" INCLUDE |}`, prospective), not extra
+prefix-tokenizer syntax; the included text must be compiled in the
+restored mode rather than executed in the immediate mode.
+
+Investigate the common abstraction through existing stacks and their
+operations, not a prematurely universal Context class or a new stack
+for every conceptual role. Preserve direct addressing and ordinary
+push/pop/call/return costs. Cactus stacks can extend linear nesting when
+multiple live branches share an ancestor. Logical unification of these
+mechanisms need not entail uniform physical representation.
+No implementation or new primitive is implied.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
