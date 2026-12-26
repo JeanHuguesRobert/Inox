@@ -1,0 +1,51 @@
+{
+  "iterations": 4000000,
+  "rounds": 6,
+  "cpu": 1,
+  "seed": 137,
+  "baseline": "3da1ac6",
+  "cases": {
+    "arithmetic": {
+      "before": [
+        150,
+        150,
+        151,
+        150,
+        149,
+        149
+      ],
+      "after": [
+        151,
+        153,
+        148,
+        150,
+        149,
+        150
+      ],
+      "before_median_ns": 37.5,
+      "after_median_ns": 37.5,
+      "change_percent": 0.0
+    },
+    "locals": {
+      "before": [
+        331,
+        329,
+        325,
+        324,
+        323,
+        324
+      ],
+      "after": [
+        325,
+        326,
+        324,
+        318,
+        321,
+        319
+      ],
+      "before_median_ns": 81.125,
+      "after_median_ns": 80.625,
+      "change_percent": -0.6163328197226536
+    }
+  }
+}

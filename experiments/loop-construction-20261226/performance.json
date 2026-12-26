@@ -1,0 +1,125 @@
+{
+  "engine": "native Fast Cactus enabled, GCC 13.3 -O2",
+  "cpu": 1,
+  "iterations": 4000000,
+  "rounds": 6,
+  "seed": 261227,
+  "timing": "Inox now after compilation, before output; whole loop",
+  "cases": {
+    "blocks_pretest": {
+      "code": "0 now >s while: { dup 4000000 < } do: { 1 + };",
+      "samples_ms": [
+        149,
+        150,
+        150,
+        151,
+        148,
+        150
+      ],
+      "median_ns_iteration": 37.5
+    },
+    "flat_pretest": {
+      "code": "0 now >s branch-begin dup 4000000 < branch-while 1 + branch-repeat",
+      "samples_ms": [
+        132,
+        133,
+        134,
+        133,
+        132,
+        134
+      ],
+      "median_ns_iteration": 33.25
+    },
+    "blocks_posttest": {
+      "code": "0 now >s loop: { 1 + } until: { dup 4000000 >= };",
+      "samples_ms": [
+        128,
+        129,
+        125,
+        128,
+        128,
+        124
+      ],
+      "median_ns_iteration": 32.0
+    },
+    "flat_posttest": {
+      "code": "0 now >s branch-begin 1 + dup 4000000 >= branch-until",
+      "samples_ms": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "median_ns_iteration": 30.0
+    },
+    "counted_blocks": {
+      "code": "0 4000000 now >s loop: { swap 1 + swap 1 - } until: { dup 0 = }; drop",
+      "samples_ms": [
+        260,
+        261,
+        260,
+        259,
+        259,
+        259
+      ],
+      "median_ns_iteration": 64.875
+    },
+    "counted_flat": {
+      "code": "0 4000000 now >s branch-begin swap 1 + swap 1 - dup 0 = branch-until drop",
+      "samples_ms": [
+        248,
+        247,
+        246,
+        248,
+        247,
+        247
+      ],
+      "median_ns_iteration": 61.75
+    },
+    "counted_fused": {
+      "code": "0 4000000 now >s branch-begin swap 1 + swap branch-next drop",
+      "samples_ms": [
+        141,
+        141,
+        140,
+        140,
+        140,
+        149
+      ],
+      "median_ns_iteration": 35.125
+    }
+  },
+  "comparisons": {
+    "blocks_pretest -> flat_pretest": {
+      "time_reduction_percent": 11.333333333333334,
+      "speed_ratio": 1.1278195488721805
+    },
+    "blocks_posttest -> flat_posttest": {
+      "time_reduction_percent": 6.25,
+      "speed_ratio": 1.0666666666666667
+    },
+    "flat_pretest -> flat_posttest": {
+      "time_reduction_percent": 9.774436090225564,
+      "speed_ratio": 1.1083333333333334
+    },
+    "counted_blocks -> counted_flat": {
+      "time_reduction_percent": 4.8169556840077075,
+      "speed_ratio": 1.0506072874493928
+    },
+    "counted_flat -> counted_fused": {
+      "time_reduction_percent": 43.11740890688259,
+      "speed_ratio": 1.7580071174377223
+    },
+    "counted_blocks -> counted_fused": {
+      "time_reduction_percent": 45.85741811175337,
+      "speed_ratio": 1.8469750889679715
+    }
+  },
+  "host": "Fracta2",
+  "architecture": "aarch64",
+  "compiler": "GCC 13.3.0 -std=c++17 -O2 -DINOX_FAST -DINOX_EXPERIMENTAL_CACTUS_STACKS=1",
+  "source_baseline": "3da1ac608e13b0af2d6493dd58b4de7134361647",
+  "source_delta": "Explicit backward destinations and branch.next, this experiment commit"
+}

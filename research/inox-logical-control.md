@@ -1078,6 +1078,53 @@ passes (an initial CLI -e expression is not suitable for that
 dialect-switching source). Existing behavior outside the experiment
 is unchanged. No deployment.
 
+#### Backward destinations and explicit counted branches (2026-12-26)
+
+Principal requested prior-art review and only simple, profitable
+optimizations. [Forth BEGIN](https://forth-standard.org/standard/core/BEGIN),
+[UNTIL](https://forth-standard.org/standard/core/UNTIL) and
+[REPEAT](https://forth-standard.org/standard/core/REPEAT) establish
+the symmetry of forward origins and backward destinations.
+[Lua 5.4 VM](https://www.lua.org/source/5.4/lvm.c.html) specializes
+numeric-loop preparation and iteration. [Gforth static
+superinstructions](https://www.complang.tuwien.ac.at/forth/gforth/Docs-html/Static-Superinstructions.html)
+avoid producing intermediate comparison booleans. [JVM instruction
+set](https://docs.oracle.com/javase/specs/jvms/se24/html/jvms-6.html)
+also has fused compare-and-branch operations.
+Retain direct branches, bottom-tested loops and one explicit fused
+counted branch. A comparison-and-branch family is a candidate only
+when actual use warrants it; no pattern optimizer, unrolling, JIT,
+new flag or stack representation change.
+
+Implemented compile.mark and compile.back using stable buffer indices
+and the existing pending stack, with distinct names for unresolved
+origins/destinations. The same remember/take/emission operations now
+serve both directions. The library implements BEGIN/AGAIN/UNTIL and
+WHILE/REPEAT equivalents as Inox immediate verbs. Branch.next is
+the single additional runtime primitive: decrement a positive integer
+at TOS and branch if nonzero, leaving the resulting Cell in place.
+Normal checks the positive integer contract; Fast uses the ordinary
+explicit primitive preconditions. For zero trips, guard entry.
+No automatic lowering or modification of existing loop semantics.
+
+Reality Test: 27/27 focused loop cases each in native Fast Cactus and
+Normal with both flags; 3/3 each in Fast without flags and TypeScript
+(60/60). Existing branch, construction, introspection, Fast mode,
+combined Cactus/path and target-generation tests passed in selected
+configurations. Full eight-way matrix not rerun; focused suite added
+to it. Actual negative relative Cells, nested loops/blocks, inlining,
+buffer growth, invalid destinations and zero-trip guard tested.
+
+[Raw measurements](../experiments/loop-construction-20261226/):
+same Fast engine, ARM64 CPU 1, GCC -O2, six randomized rounds,
+4M iterations each. Pretest blocks/flat 37.50/33.25 ns (-11.33%),
+posttest 32/30 (-6.25%), counted useful loop blocks/flat/fused
+64.875/61.75/35.125 (-45.86% versus blocks, -43.12% versus flat).
+Ordinary arithmetic and named-local spot checks versus 3da1ac6:
+37.50/37.50 and 81.125/80.625 ns. No detected regression on these
+two workloads; no universal guarantee. The code remains experimental
+on canonical master. No deployment.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and

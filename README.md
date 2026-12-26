@@ -290,6 +290,45 @@ profile, path flag and cactus flag arguments for bounded qualification,
 e.g. `node scripts/test-native-experimental-features.js fast 1 1`;
 the default remains the full matrix.
 
+### Explicit backward branches and counted loops (Cactus flag)
+
+`compile.mark (-- destination)` records the current code position,
+without emitting code. `compile.back (destination branch-tag --)`
+consumes that mark and emits a negative relative branch. Origins and
+destinations share the same pending construction stack and must be
+resolved within their containing block/definition.
+
+```forth
+to branch-begin immediate compile.mark .
+to branch-again immediate /branch.jump compile.back .
+to branch-until immediate /branch.unless compile.back .
+to branch-while immediate /branch.unless compile.branch swap .
+to branch-repeat immediate /branch.jump compile.back compile.resolve .
+to branch-next immediate /branch.next compile.back .
+```
+
+`branch-next` explicitly selects a fused decrement and conditional
+backward branch. Its runtime contract is a positive integer at TOS,
+decremented in place; it branches unless the result is zero. For
+zero-trip behavior, guard the entry explicitly. For example:
+
+```forth
+to count-work
+  0 swap
+  dup 0 > branch-if
+    branch-begin
+      swap 1 + swap
+    branch-next
+  branch-end
+  drop
+.
+```
+
+No compiler pattern recognition, extra control frame or run-loop
+change. The focused suite is
+`node scripts/test-loop-construction.js <native-exe> 1` (0 if off).
+See [measured results](experiments/loop-construction-20261226/README.md).
+
 ### Local work and experiment retirement (Principal clarification)
 
 Integration and publication are choices, not obligations for every

@@ -23851,15 +23851,53 @@ function add_machine_code( code : Tag ){
 // Single Cell relative branches. IP already points to the following Cell.
 // The ordinary interpreter dispatch and stack arithmetic are unchanged.
 static Tag construction_jump_tag = 0, construction_unless_tag = 0;
+static Tag construction_next_tag = 0;
 static void primitive_construction_jump(){
   IP += value_of( IP - ONE );
 }
 static void primitive_construction_unless(){
   if( pop_boolean() == 0 )IP += value_of( IP - ONE );
 }
+// Explicit counted-loop contract: a positive integer at TOS.
+// Keep the decremented integer in place; jump unless it reached zero.
+static void primitive_construction_next(){
+  check_de&&mand_integer( TOS );
+  check_de&&mand( value_of( TOS ) > 0 );
+  const Value remaining = value_of( TOS ) - 1;
+  set_value( TOS, remaining );
+  if( remaining != 0 )IP += value_of( IP - ONE );
+}
 
-// compile.branch (branch-tag -- origin). Origin is an index, not an
-// address into the growable code buffer. Track only unresolved branches.
+// The same ordered pending stack records origins and destinations.
+static void construction_remember( Tag kind, Index position ){
+  if( !construction_branch_origins )construction_branch_origins = stack_preallocate( 8 );
+  set( the_tmp_cell, type_integer, kind, position );
+  stack_push( construction_branch_origins, the_tmp_cell );
+}
+static bool construction_take( Tag kind, Index position ){
+  if( !construction_branch_origins )return false;
+  const Index count = stack_length( construction_branch_origins );
+  Index i = count - 1;
+  for( ; i >= 0; --i ){
+    const Cell c = stack_at( construction_branch_origins, i );
+    if( name_of( c ) == kind && value_of( c ) == position )break;
+  }
+  if( i < 0 )return false;
+  for( ; i + 1 < count; ++i )
+    copy_cell( stack_at( construction_branch_origins, i + 1 ),
+      stack_at( construction_branch_origins, i ) );
+  clear( stack_pop( construction_branch_origins ) );
+  return true;
+}
+static bool construction_branch_kind( Tag kind ){
+  return kind == construction_jump_tag || kind == construction_unless_tag || kind == construction_next_tag;
+}
+static void construction_emit_branch( Tag kind, Value displacement ){
+  set( the_tmp_cell, type_primitive, kind, displacement );
+  stack_push( parse_codes, the_tmp_cell );
+}
+
+// compile.branch (branch-tag -- origin).
 static void primitive_compile_branch(){
   if( !eval_is_compiling() || !tsome( parse_new_verb_name ) ||
       TOS <= ACTOR_data_stack || type_of( TOS ) != type_tag ){
@@ -23867,23 +23905,18 @@ static void primitive_compile_branch(){
     return;
   }
   const Tag kind = pop_tag();
-  if( kind != construction_jump_tag && kind != construction_unless_tag ){
+  if( !construction_branch_kind( kind ) ){
     FATAL( "compile.branch: unknown branch kind" );
     return;
   }
   add_debug_info();
   const Index origin = stack_length( parse_codes );
-  if( !construction_branch_origins )construction_branch_origins = stack_preallocate( 8 );
-  set( the_tmp_cell, type_integer, tag_integer, origin );
-  stack_push( construction_branch_origins, the_tmp_cell );
-  set( the_tmp_cell, type_primitive, kind, 0 );
-  stack_push( parse_codes, the_tmp_cell );
+  construction_remember( tag_integer, origin );
+  construction_emit_branch( kind, 0 );
   push_integer( origin );
 }
 
 // compile.resolve (origin --). The current position is the destination.
-// Keep pending origins in emission order, allowing ELSE to resolve the
-// preceding origin while its newly emitted jump remains pending.
 static void primitive_compile_resolve(){
   if( !eval_is_compiling() || !construction_branch_origins ||
       TOS <= ACTOR_data_stack || type_of( TOS ) != type_integer ){
@@ -23892,22 +23925,51 @@ static void primitive_compile_resolve(){
   }
   const Index origin = pop_integer();
   const Index end = stack_length( parse_codes );
-  const Index count = stack_length( construction_branch_origins );
   if( origin <= parse_block_start || origin >= end ){
     FATAL( "compile.resolve: branch outside current block" );
     return;
   }
-  Index i = count - 1;
-  while( i >= 0 && value_of( stack_at( construction_branch_origins, i ) ) != origin )i--;
-  if( i < 0 ){
+  if( !construction_take( tag_integer, origin ) ){
     FATAL( "compile.resolve: unknown or resolved branch" );
     return;
   }
   set_value( stack_at( parse_codes, origin ), (end - origin - 1) * ONE );
-  for( ; i + 1 < count; ++i )
-    set_value( stack_at( construction_branch_origins, i ),
-      value_of( stack_at( construction_branch_origins, i + 1 ) ) );
-  clear( stack_pop( construction_branch_origins ) );
+}
+
+// compile.mark (-- destination). No runtime instruction is emitted.
+static void primitive_compile_mark(){
+  if( !eval_is_compiling() || !tsome( parse_new_verb_name ) ){
+    FATAL( "compile.mark: expected definition under construction" );
+    return;
+  }
+  const Index destination = stack_length( parse_codes );
+  construction_remember( tag_block_start, destination );
+  push_integer( destination );
+}
+// compile.back (destination branch-tag --). Consume the pending mark.
+static void primitive_compile_back(){
+  if( !eval_is_compiling() || !tsome( parse_new_verb_name ) ||
+      TOS - ACTOR_data_stack < 2 * ONE || type_of( TOS ) != type_tag ||
+      type_of( TOS - ONE ) != type_integer ){
+    FATAL( "compile.back: expected destination and branch tag" );
+    return;
+  }
+  const Tag kind = pop_tag();
+  const Index destination = pop_integer();
+  if( !construction_branch_kind( kind ) ){
+    FATAL( "compile.back: unknown branch kind" );
+    return;
+  }
+  if( destination <= parse_block_start || destination > stack_length( parse_codes ) ){
+    FATAL( "compile.back: destination outside current block" );
+    return;
+  }
+  if( !construction_take( tag_block_start, destination ) ){
+    FATAL( "compile.back: unknown or resolved destination" );
+    return;
+  }
+  add_debug_info();
+  construction_emit_branch( kind, (destination - stack_length( parse_codes ) - 1) * ONE );
 }
 
 static void primitive_recurse(){
@@ -26451,8 +26513,11 @@ static void init_globals(){
     immediate_primitive("recurse", primitive_recurse);
     construction_jump_tag = primitive("branch.jump", primitive_construction_jump);
     construction_unless_tag = primitive("branch.unless", primitive_construction_unless);
+    construction_next_tag = primitive("branch.next", primitive_construction_next);
     primitive("compile.branch", primitive_compile_branch);
     primitive("compile.resolve", primitive_compile_resolve);
+    primitive("compile.mark", primitive_compile_mark);
+    primitive("compile.back", primitive_compile_back);
   #endif
   #if INOX_EXPERIMENTAL_PATH_CONTINUATIONS
     native_register_experimental_path_primitives();

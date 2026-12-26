@@ -61,6 +61,12 @@ to finally{       on-return.     inline
 to branch-if /branch.unless compile.branch . immediate
 to branch-else /branch.jump compile.branch swap compile.resolve . immediate
 to branch-end compile.resolve . immediate
+to branch-begin immediate compile.mark .
+to branch-again immediate /branch.jump compile.back .
+to branch-until immediate /branch.unless compile.back .
+to branch-next immediate /branch.next compile.back .
+to branch-while immediate /branch.unless compile.branch swap .
+to branch-repeat immediate /branch.jump compile.back compile.resolve .
 compile-end
 
 to {}             { }.           inline

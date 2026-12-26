@@ -89,6 +89,9 @@ try{
       const branches=run(process.execPath,[path.join(root,'scripts/test-branch-construction.js'),exe,String(segmented)],{cwd:root});
       assert.ok(branches.includes(segmented?'Branch construction: 29/29':'Branch construction: 3/3'));
       process.stdout.write(branches);
+      const loops=run(process.execPath,[path.join(root,'scripts/test-loop-construction.js'),exe,String(segmented)],{cwd:root});
+      assert.ok(loops.includes(segmented?'Loop construction: 27/27':'Loop construction: 3/3'));
+      process.stdout.write(loops);
       const l9={...env,INOX_WITH_L9:'1'};
       const call=code=>run(exe,['-e',code],{env:l9});
       assert.equal(call('to p if: /path.step verb.exist? then: { "1" out } else: { "0" out }; "|" out if: /path.method verb.exist? then: { "1" out } else: { "0" out }; . p'),enabled+'|'+enabled);
