@@ -649,6 +649,86 @@ implicit context, inherited task context and ordinary existing code.
 No new flag, syntax, storage layout or lexical feature is adopted
 by this note.
 
+#### Nested construction contexts and dialect-level finalization (2026-12-26)
+
+The Principal generalizes programmable definition construction in both
+directions: nested subcontexts inside a definition, and enclosing
+contexts (including a DSL/dialect) able to process completed definitions.
+This is a candidate common mechanism for macros, compiler extensions
+and optional optimization, not a decision to implement a separate
+macro language or a mandatory multi-pass compiler.
+
+The existing compiler already has a stack of nested parse contexts:
+`parse_enter`, `parse_leave`, `push_parse_state`, `pop_parse_state`.
+Each saved parse state currently occupies seven Cells. Nested blocks
+record their start index in `parse_codes`; `eval_block_end` backpatches
+the block length on closure. Reuse this organization where appropriate.
+Distinguish syntactic contexts from programmable semantic contexts:
+not every parenthesis needs a new semantic object, and an extension
+may need a context spanning several syntactic forms. Current dialects
+provide aliases and tokenizer style, not programmable finalizers.
+
+A context can inherit rules from an enclosing context, accumulate
+local knowledge and defer work until the relevant boundary. Resolve
+locally when possible; explicitly transfer unresolved obligations to
+the appropriate parent. Candidate operations are entry, emission,
+registration of a fixup or finalization action, and closure. Let
+user-defined Inox verbs participate rather than hardcoding each new
+structure in the host compiler. Context lifetime, ordering of actions,
+ownership and cancellation on parse error must be explicit.
+
+A concrete use case is optimizing literal `if/if-else` blocks into
+relative conditional and unconditional branches. The existing
+`primitive_if_else` pops block addresses and a boolean and calls the
+selected block; `primitive_goto` already applies a relative displacement
+from the data stack (its historical comment says absolute).
+A compiler-emitted branch could instead encode a relative displacement
+in its instruction or inline operand, resolved at the closing boundary.
+Preserve the dynamic block-based forms. Flatten only when equivalent:
+local scopes, nonlocal returns, cleanup, dynamic control observations
+and block identity/escaping behavior must be respected. Relative
+targets support relocation of a whole sequence; code insertion or
+deletion within it still requires relocation/fixup information.
+The historical specification already anticipates compile-time
+branching in its Named values section.
+
+An enclosing dialect policy could transform or inspect a completed
+definition, register it in a domain index, collect evidence, or attach
+resource declarations. A module-like context could aggregate several
+definitions and resolve explicitly deferred mutual references.
+Distinguish a definition that is structurally complete but not yet
+published from a definition whose direct address has already escaped.
+Post-definition transformations must not silently change existing
+early-bound callers; either finalize before publication, explicitly
+produce a new version, or adopt a separately specified deferred
+publication protocol. Dialect selection and the lifetime of a particular
+DSL construction are separate concepts: a dialect may persist while
+individual construction sessions close. Keep dialect-specific artifacts
+out of ordinary VM execution.
+
+Related designs worth learning from:
+- [Racket syntax model](https://docs.racket-lang.org/reference/syntax-model.html):
+  context-sensitive expansion, scopes and phases.
+- [Racket module expansion](https://docs.racket-lang.org/reference/module.html):
+  partial expansion and processing of definitions at enclosing scope.
+- [Factor compilation units](https://docs.factorcode.org/content/article-compilation-units.html):
+  nested units and grouped publication, with different visibility rules
+  from Inox.
+- [Factor macros](https://docs.factorcode.org/content/article-macros.html):
+  compile-time transformations with runtime fallback where applicable.
+- [Gforth macros](https://gforth.org/manual/Macros.html): programmable
+  compilation semantics and deferred execution of those semantics.
+
+The candidate mechanism can express macro-like transformations without
+requiring source-text substitution or a general AST. Macro equivalence
+in power depends on which compiler operations and binding information
+are exposed; hygiene is not automatic. No claim of superiority over
+general macro systems. Next experiment remains small: current/last
+definition targeting for inline, explicit recurse, then one nested
+branch fixup and one enclosing-context hook. Do not introduce mandatory
+metadata, syntax, a new runtime branch or additional experimental flags
+by this study.
+
 ### Search-specific optimization and inline local caches
 
 The Principal rejects a universal fork-aware predecessor operation and
